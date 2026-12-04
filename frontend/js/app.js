@@ -54,6 +54,7 @@ $(document).ready(function () {
     checkConnectionStatus();
     loadRecentDatabases();
     loadAppConfig();
+    loadConnectionProfiles();
 
     // ================= API CLIENT =================
     async function apiRequest(endpoint, options = {}) {
@@ -268,6 +269,59 @@ $(document).ready(function () {
         // Parameter-based PostgreSQL connections look like user@host:port/db.
         if (path.includes("@") && !path.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(path)) return "postgres";
         return "sqlite";
+    }
+
+    const PROFILE_ICONS = { mongodb: "leaf", postgresql: "server", sqlite: "file alternate outline" };
+
+    async function loadConnectionProfiles() {
+        try {
+            const profiles = await apiRequest("/api/connection/profiles");
+            const $list = $("#list-profiles");
+            $list.empty();
+            if (!profiles || profiles.length === 0) {
+                $("#section-profiles").hide();
+                return;
+            }
+            profiles.forEach((profile) => {
+                // Behind an SSH tunnel the configured host is the remote end (usually 127.0.0.1): hide it.
+                const host = profile.ssh_tunnel ? null : profile.host;
+                const details = [profile.type, host, profile.database].filter(Boolean).join(" · ");
+                const tunnel = profile.ssh_tunnel ? ' <span class="ui mini basic label"><i class="lock icon"></i>SSH tunnel</span>' : "";
+                const $item = $(`
+                    <div class="item fs-item" style="display: flex; align-items: center; gap: 0.5rem;">
+                        <i class="${PROFILE_ICONS[profile.type] || "database"} icon"></i>
+                        <div class="content" style="flex: 1; min-width: 0;">
+                            <div class="header">${escapeHtml(profile.label)}${tunnel}</div>
+                            <div class="description" style="font-size: 0.85em; color: #718096;">${escapeHtml(details)}</div>
+                        </div>
+                        <button class="ui mini primary basic button btn-connect-profile" style="flex-shrink: 0;">Connect</button>
+                    </div>
+                `);
+                $item.find(".btn-connect-profile").on("click", function (e) {
+                    e.stopPropagation();
+                    connectToProfile(profile, $(this));
+                });
+                $list.append($item);
+            });
+            $("#section-profiles").show();
+        } catch (e) {
+            console.warn("Could not load connection profiles:", e);
+        }
+    }
+
+    async function connectToProfile(profile, $btn) {
+        $btn.addClass("loading disabled");
+        try {
+            const info = await apiRequest(`/api/connection/profiles/${encodeURIComponent(profile.name)}/connect`, {
+                method: "POST",
+            });
+            showToast("Connected", `Connected to ${profile.label}`, "success");
+            setConnectedState(info);
+        } catch (err) {
+            showToast("Connection Error", err.message, "error");
+        } finally {
+            $btn.removeClass("loading disabled");
+        }
     }
 
     async function loadRecentDatabases() {

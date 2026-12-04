@@ -9,7 +9,8 @@ no Node/npm — the frontend assets are vendored and committed.
 - Sync deps: `uv sync`
 - Run app: `uv run python run.py` → http://127.0.0.1:8000
 - Tests: `uv run pytest`
-- `run.py` env overrides: `HOST`, `PORT`, `RELOAD=true`, `ALLOWED_HOSTS`
+- `run.py` env overrides: `HOST`, `PORT`, `RELOAD=true`, `TABULA_CONFIG` (path to the
+  config file, default `config.json` in the repo root), `ALLOWED_HOSTS`
   (comma-separated extra hostnames accepted by the request guard, e.g. a LAN
   name when binding `HOST=0.0.0.0`)
 - `uv` is not always on `PATH` (and is not installed globally here). The repo's
@@ -23,12 +24,15 @@ no Node/npm — the frontend assets are vendored and committed.
   added last on purpose; keep it after the API routers so `/api/*` isn't shadowed.
 - `backend/app/core/` — `interfaces.py` (`BaseDataSource` ABC), `models.py`
   (Pydantic request/response models), `manager.py` (global `db_manager` singleton),
-  `views_store.py` (local JSON persistence for custom views).
+  `views_store.py` (local JSON persistence for custom views), `profiles.py` (saved
+  connection profiles from `config.json`, `${VAR}` interpolation + `env_file`),
+  `tunnel.py` (`SSHTunnel`, `ssh -N -L` via the system ssh/sshpass).
 - `backend/app/adapters/sqlite.py` — SQLite `BaseDataSource` implementation.
 - `backend/app/adapters/postgres.py` — PostgreSQL implementation (`psycopg` 3, public schema).
 - `backend/app/adapters/mongo.py` — MongoDB implementation (`pymongo`, JSON command console,
   sampled schema inference).
-- `backend/app/api/` — routers: `connection.py` (`/api/connection/*`,
+- `backend/app/api/` — routers: `connection.py` (`/api/connection/*` incl.
+  `/api/connection/profiles` and `/api/connection/profiles/{name}/connect`,
   `/api/fs/browse`), `tables.py` (DDL), `records.py` (DML at
   `/api/tables/{name}/records`), `query.py` (`/api/query`), `views.py` (`/api/views`).
 - `frontend/` — static SPA (`index.html`, `js/app.js`, vendored JS/CSS/fonts).
@@ -71,6 +75,14 @@ no Node/npm — the frontend assets are vendored and committed.
   console and custom views accept JSON commands (`{"collection": "...",
   "operation": "find", ...}`), not SQL. `ConnectionInfo.path` never includes the
   password, so password-protected databases must be re-entered from the form.
+
+- Saved profiles (`profiles.py`): secrets stay in the environment/`env_file` and are
+  resolved only at connect time; `list_profiles()` must never return user names,
+  passwords, URIs or unresolved `${...}` values. `db_manager` owns the profile's
+  `SSHTunnel` and stops it when the source is replaced or disconnected; a tunnel that
+  reused an already-listening port is never killed. `main.py`'s `lifespan` runs the
+  `auto_connect` profile (failures are logged, startup continues) and disconnects on
+  shutdown. SSH passwords go through `sshpass -e` (env `SSHPASS`), never argv.
 
 ## Testing
 
