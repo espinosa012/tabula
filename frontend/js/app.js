@@ -10,6 +10,10 @@ $(document).ready(function () {
         dbType: "sqlite", // "sqlite", "postgres" or "mongo"
         tables: [],
         views: [],
+        // MongoDB: every database of the server with its collections (sidebar tree).
+        databases: [],
+        activeDatabase: null,
+        collapsedDbs: loadCollapsedDbs(),
         activeTable: null,
         activeView: null,
         activeSchema: null,
@@ -121,6 +125,7 @@ $(document).ready(function () {
         state.connected = info.connected;
         state.dbPath = info.path;
         state.dbType = info.db_type || "sqlite";
+        state.activeDatabase = info.database || null;
 
         let statusHtml = "";
         if (state.dbType === "mongo") {
@@ -191,6 +196,8 @@ $(document).ready(function () {
         state.dbType = "sqlite";
         state.tables = [];
         state.views = [];
+        state.databases = [];
+        state.activeDatabase = null;
         state.activeTable = null;
         state.activeView = null;
         state.activeSchema = null;
@@ -582,7 +589,7 @@ $(document).ready(function () {
         return {
             host: $("#input-mongo-host").val().trim() || "localhost",
             port: parseInt($("#input-mongo-port").val(), 10) || 27017,
-            database: $("#input-mongo-db").val().trim() || "test",
+            database: $("#input-mongo-db").val().trim() || null,
             user: $("#input-mongo-user").val().trim() || "",
             password: $("#input-mongo-pass").val() || "",
             auth_source: $("#input-mongo-authsource").val().trim() || "admin",
@@ -873,7 +880,18 @@ $(document).ready(function () {
         try {
             const tables = await apiRequest("/api/tables");
             state.tables = tables;
-            $("#count-tables").text(tables.length);
+            state.databases = [];
+            if (state.dbType === "mongo") {
+                try {
+                    state.databases = await apiRequest("/api/databases?collections=true");
+                } catch (e) {
+                    console.warn("Could not list the server databases:", e);
+                }
+            }
+            const total = state.databases.length
+                ? state.databases.reduce((n, d) => n + (d.active ? tables.length : d.collections.length), 0)
+                : tables.length;
+            $("#count-tables").text(total);
             updateEmptyStateCreateButton();
             renderTablesList();
         } catch (err) {
@@ -881,70 +899,95 @@ $(document).ready(function () {
         }
     }
 
+    function loadCollapsedDbs() {
+        try {
+            return new Set(JSON.parse(sessionStorage.getItem("vg_collapsed_dbs") || "[]"));
+        } catch (e) {
+            return new Set();
+        }
+    }
+
+    function saveCollapsedDbs() {
+        try {
+            sessionStorage.setItem("vg_collapsed_dbs", JSON.stringify([...state.collapsedDbs]));
+        } catch (e) {}
+    }
+
+    // One sidebar row for a table/collection. `dbName` is the database it lives in
+    // (MongoDB tree); acting on a collection of another database switches to it first.
+    function buildTableItem(t, dbName) {
+        const isView = t.type === "view";
+        const isMongo = state.dbType === "mongo";
+        const inActiveDb = !dbName || dbName === state.activeDatabase;
+        const icon = isView ? "eye icon blue" : isMongo ? "leaf icon green" : "table icon";
+        const countLabel = t.row_count !== null && t.row_count !== undefined ? `<span class="ui mini label">${t.row_count}</span>` : "";
+        const activeClass = inActiveDb && state.activeTable === t.name ? "active teal" : "";
+        const dropLabel = isView ? "Drop view" : isMongo ? "Drop collection" : "Drop table";
+        const renameItem = isView
+            ? ""
+            : `<div class="item row-action-rename">
+                            <i class="edit icon"></i> Rename ${isMongo ? "collection" : "table"}
+                        </div>`;
+
+        const $item = $(`
+            <a class="item table-list-item ${activeClass} ${dbName ? "db-child" : ""}" data-table="${escapeHtml(t.name)}">
+                <i class="${icon}"></i>
+                <span class="table-list-name" title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</span>
+                ${countLabel}
+                <div class="ui dropdown row-actions">
+                    <i class="ellipsis vertical icon"></i>
+                    <div class="menu">
+                        ${renameItem}
+                        <div class="item row-action-drop">
+                            <i class="trash icon"></i> ${dropLabel}
+                        </div>
+                    </div>
+                </div>
+            </a>
+        `);
+
+        const inDb = async (fn) => {
+            if (!inActiveDb && !(await switchDatabase(dbName))) return;
+            fn();
+        };
+
+        // Keep the actions menu from also selecting the table
+        $item.find(".row-actions").on("click", function (e) {
+            e.stopPropagation();
+        });
+        $item.find(".row-action-drop").on("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            inDb(() => confirmDropCollection(t.name, t.type));
+        });
+        $item.find(".row-action-rename").on("click", function (e) {
+            e.preventDefault();
+            e.stopPropagation();
+            inDb(() => openRenameTableModal(t.name));
+        });
+
+        $item.on("click", function (e) {
+            if ($(e.target).closest(".row-actions").length) return;
+            inDb(() => selectActiveTable(t.name));
+        });
+        return $item;
+    }
+
     function renderTablesList() {
         const filter = $("#filter-tables").val().toLowerCase().trim();
         const $list = $("#tables-list");
         $list.empty();
 
-        const filtered = state.tables.filter((t) => t.name.toLowerCase().includes(filter));
-
-        if (filtered.length === 0) {
-            $list.append('<div class="item" style="color: #a0aec0;">No matching tables</div>');
-            return;
+        if (state.dbType === "mongo" && state.databases.length) {
+            renderDatabaseTree($list, filter);
+        } else {
+            const filtered = state.tables.filter((t) => t.name.toLowerCase().includes(filter));
+            if (filtered.length === 0) {
+                $list.append('<div class="item" style="color: #a0aec0;">No matching tables</div>');
+                return;
+            }
+            filtered.forEach((t) => $list.append(buildTableItem(t, null)));
         }
-
-        filtered.forEach((t) => {
-            const isView = t.type === "view";
-            const isMongo = state.dbType === "mongo";
-            const icon = isView ? "eye icon blue" : isMongo ? "leaf icon green" : "table icon";
-            const countLabel = t.row_count !== null ? `<span class="ui mini label">${t.row_count}</span>` : "";
-            const activeClass = state.activeTable === t.name ? "active teal" : "";
-            const dropLabel = isView ? "Drop view" : isMongo ? "Drop collection" : "Drop table";
-            const renameItem = isView
-                ? ""
-                : `<div class="item row-action-rename">
-                                <i class="edit icon"></i> Rename ${isMongo ? "collection" : "table"}
-                            </div>`;
-
-            const $item = $(`
-                <a class="item table-list-item ${activeClass}" data-table="${escapeHtml(t.name)}">
-                    <i class="${icon}"></i>
-                    <span class="table-list-name">${escapeHtml(t.name)}</span>
-                    ${countLabel}
-                    <div class="ui dropdown row-actions">
-                        <i class="ellipsis vertical icon"></i>
-                        <div class="menu">
-                            ${renameItem}
-                            <div class="item row-action-drop">
-                                <i class="trash icon"></i> ${dropLabel}
-                            </div>
-                        </div>
-                    </div>
-                </a>
-            `);
-
-            // Keep the actions menu from also selecting the table
-            $item.find(".row-actions").on("click", function (e) {
-                e.stopPropagation();
-            });
-            $item.find(".row-action-drop").on("click", function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-                confirmDropCollection(t.name, t.type);
-            });
-            $item.find(".row-action-rename").on("click", function (e) {
-                e.preventDefault();
-                e.stopPropagation();
-                openRenameTableModal(t.name);
-            });
-
-            $item.on("click", function (e) {
-                if ($(e.target).closest(".row-actions").length) return;
-                selectActiveTable(t.name);
-            });
-
-            $list.append($item);
-        });
 
         // The list is re-rendered on every change, so (re)initialize the row menus.
         // `context` points at the scrolling list so the menu opens upward when it
@@ -953,6 +996,78 @@ $(document).ready(function () {
             direction: "auto",
             context: "#tables-list",
         });
+    }
+
+    // MongoDB: the connection is server-level, so the sidebar shows every database
+    // as a collapsible group with its collections. The filter matches database or
+    // collection names and expands the groups it hits.
+    function renderDatabaseTree($list, filter) {
+        let shown = 0;
+        state.databases.forEach((db) => {
+            const isActive = db.name === state.activeDatabase;
+            const collections = isActive ? state.tables : db.collections;
+            const dbMatches = filter && db.name.toLowerCase().includes(filter);
+            const visible = filter && !dbMatches
+                ? collections.filter((c) => c.name.toLowerCase().includes(filter))
+                : collections;
+            if (filter && !dbMatches && visible.length === 0) return;
+            shown++;
+
+            const collapsed = !filter && state.collapsedDbs.has(db.name);
+            const size = db.size_bytes ? ` · ${formatBytes(db.size_bytes)}` : "";
+            const $header = $(`
+                <a class="item db-group-header ${isActive ? "db-active" : ""}" data-db="${escapeHtml(db.name)}"
+                   title="${escapeHtml(db.name)}${size}${isActive ? " · active database" : " · click a collection to switch to this database"}">
+                    <i class="caret ${collapsed ? "right" : "down"} icon"></i>
+                    <i class="database icon ${isActive ? "green" : "grey"}"></i>
+                    <span class="table-list-name">${escapeHtml(db.name)}</span>
+                    <span class="ui mini ${isActive ? "green" : ""} label">${collections.length}</span>
+                </a>
+            `);
+            $header.on("click", function () {
+                if (state.collapsedDbs.has(db.name)) state.collapsedDbs.delete(db.name);
+                else state.collapsedDbs.add(db.name);
+                saveCollapsedDbs();
+                renderTablesList();
+            });
+            $list.append($header);
+
+            if (collapsed) return;
+            if (visible.length === 0) {
+                $list.append('<div class="item db-child" style="color: #a0aec0;">No collections</div>');
+            }
+            visible.forEach((c) => $list.append(buildTableItem(c, db.name)));
+        });
+        if (shown === 0) {
+            $list.append('<div class="item" style="color: #a0aec0;">No matching collections</div>');
+        }
+    }
+
+    // Make another database of the same MongoDB server the active one.
+    async function switchDatabase(name) {
+        if (!name || name === state.activeDatabase) return true;
+        try {
+            const info = await apiRequest("/api/databases/select", {
+                method: "POST",
+                body: JSON.stringify({ name: name }),
+            });
+            state.activeTable = null;
+            state.activeView = null;
+            state.activeSchema = null;
+            try {
+                sessionStorage.removeItem("vg_active_table");
+                sessionStorage.removeItem("vg_active_view");
+            } catch (e) {}
+            $("#active-table-panel").hide();
+            $("#empty-table-state").show();
+            updateConnectionStatusDisplay(info);
+            updateSqlTerminalTitle();
+            await Promise.all([loadTablesList(), loadViewsList()]);
+            return true;
+        } catch (err) {
+            showToast("Error", err.message, "error");
+            return false;
+        }
     }
 
     // Sidebar "Filter tables & views" input: its icon doubles as a clear button, showing

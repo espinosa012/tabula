@@ -11,7 +11,6 @@ Example ``config.json``::
           "type": "mongodb",
           "host": "127.0.0.1",
           "port": 27017,
-          "database": "mydb",
           "user": "${MONGO_USER}",
           "password": "${MONGO_PASSWORD}",
           "auth_source": "admin",
@@ -29,7 +28,9 @@ Example ``config.json``::
 String values may reference ``${VAR}`` (or ``${VAR:-default}``); they are
 resolved at connect time from the process environment first and then from
 ``env_file`` (relative to config.json's folder), so secrets never need to live in
-config.json. Set ``TABULA_CONFIG`` to use a config file outside the repo. Profiles are
+config.json. MongoDB profiles are server-level: ``database`` is optional (it only
+picks the initially active database) and the UI lists every database on the server.
+Set ``TABULA_CONFIG`` to use a config file outside the repo. Profiles are
 listed to the UI without user names, passwords or URIs.
 """
 import os

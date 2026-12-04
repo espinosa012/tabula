@@ -10,6 +10,7 @@ from backend.app.api.tables import router as tables_router
 from backend.app.api.records import router as records_router
 from backend.app.api.query import router as query_router
 from backend.app.api.views import router as views_router
+from backend.app.api.databases import router as databases_router
 from backend.app.core.manager import db_manager
 from backend.app.core.profiles import auto_connect_profile, connect_profile
 from backend.app.core.security import LocalRequestGuard
@@ -49,6 +50,7 @@ app.include_router(tables_router)
 app.include_router(records_router)
 app.include_router(query_router)
 app.include_router(views_router)
+app.include_router(databases_router)
 
 
 @app.get("/api/health")

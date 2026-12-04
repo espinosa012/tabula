@@ -31,7 +31,8 @@ no Node/npm — the frontend assets are vendored and committed.
 - `backend/app/adapters/postgres.py` — PostgreSQL implementation (`psycopg` 3, public schema).
 - `backend/app/adapters/mongo.py` — MongoDB implementation (`pymongo`, JSON command console,
   sampled schema inference).
-- `backend/app/api/` — routers: `connection.py` (`/api/connection/*` incl.
+- `backend/app/api/` — routers: `databases.py` (`/api/databases`, MongoDB server-level
+  browsing), `connection.py` (`/api/connection/*` incl.
   `/api/connection/profiles` and `/api/connection/profiles/{name}/connect`,
   `/api/fs/browse`), `tables.py` (DDL), `records.py` (DML at
   `/api/tables/{name}/records`), `query.py` (`/api/query`), `views.py` (`/api/views`).
@@ -73,7 +74,13 @@ no Node/npm — the frontend assets are vendored and committed.
 - MongoDB quirks (`mongo.py`): MongoDB is schemaless, so `get_schema()` samples
   documents and infers fields/types; `_id` is always the primary key. The query
   console and custom views accept JSON commands (`{"collection": "...",
-  "operation": "find", ...}`), not SQL. `ConnectionInfo.path` never includes the
+  "operation": "find", ...}`), not SQL. Connections are server-level: `connect()`
+  without a database opens the first non-system one (`admin`/`config`/`local` are
+  hidden), `list_databases()` returns every database with its collections and
+  `use_database()` switches the active one on the same client (router
+  `api/databases.py`: `GET /api/databases`, `POST /api/databases/select`). The
+  sidebar renders them as a collapsible tree; the other routers keep acting on the
+  active database, so the UI switches before acting on another database's collection. `ConnectionInfo.path` never includes the
   password, so password-protected databases must be re-entered from the form.
 
 - Saved profiles (`profiles.py`): secrets stay in the environment/`env_file` and are
