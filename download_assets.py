@@ -41,6 +41,39 @@ FILES_TO_DOWNLOAD = [
         "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/outline-icons.woff2",
         os.path.join(FONTS_DIR, "outline-icons.woff2"),
     ),
+    # Lato (Latin subset): Fomantic-UI's default text font, referenced by semantic.min.css.
+    (
+        "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/LatoLatin-Regular.woff2",
+        os.path.join(FONTS_DIR, "LatoLatin-Regular.woff2"),
+    ),
+    (
+        "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/LatoLatin-Regular.woff",
+        os.path.join(FONTS_DIR, "LatoLatin-Regular.woff"),
+    ),
+    (
+        "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/LatoLatin-Bold.woff2",
+        os.path.join(FONTS_DIR, "LatoLatin-Bold.woff2"),
+    ),
+    (
+        "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/LatoLatin-Bold.woff",
+        os.path.join(FONTS_DIR, "LatoLatin-Bold.woff"),
+    ),
+    (
+        "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/LatoLatin-Italic.woff2",
+        os.path.join(FONTS_DIR, "LatoLatin-Italic.woff2"),
+    ),
+    (
+        "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/LatoLatin-Italic.woff",
+        os.path.join(FONTS_DIR, "LatoLatin-Italic.woff"),
+    ),
+    (
+        "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/LatoLatin-BoldItalic.woff2",
+        os.path.join(FONTS_DIR, "LatoLatin-BoldItalic.woff2"),
+    ),
+    (
+        "https://cdnjs.cloudflare.com/ajax/libs/fomantic-ui/2.9.3/themes/default/assets/fonts/LatoLatin-BoldItalic.woff",
+        os.path.join(FONTS_DIR, "LatoLatin-BoldItalic.woff"),
+    ),
     # CodeMirror 5: terminal-style SQL console (editor + SQL syntax mode +
     # Dracula dark theme + placeholder addon).
     (
