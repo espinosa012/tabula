@@ -70,6 +70,18 @@ class ConnectionInfo(BaseModel):
     port: Optional[int] = None
     user: Optional[str] = None
     schema_name: Optional[str] = None
+    profile: Optional[str] = None  # saved connection profile in use, if any
+
+
+class ConnectionProfileInfo(BaseModel):
+    """Public summary of a saved connection profile (never includes credentials)."""
+    name: str
+    label: str
+    type: str
+    host: Optional[str] = None
+    database: Optional[str] = None
+    ssh_tunnel: bool = False
+    auto_connect: bool = False
 
 
 class PostgresConnectionParams(BaseModel):

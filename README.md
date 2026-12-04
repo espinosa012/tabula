@@ -13,6 +13,9 @@ A local, 100% offline web tool for inspecting, editing, and managing SQLite, Pos
   - Connect to local or remote MongoDB databases with either host/port/user parameters or a `mongodb://` / `mongodb+srv://` URI.
   - Test a PostgreSQL or MongoDB connection before activating it.
   - History of recent databases for one-click access.
+  - Saved connection profiles in `config.json` (MongoDB, PostgreSQL, SQLite) with `${VAR}`
+    placeholders resolved from the environment or an `env_file`, optional SSH tunnel and
+    auto-connect on startup (see [Saved connections](#saved-connections)).
 - **Data Viewer & Editor (DML)**:
   - Tabular navigation with configurable pagination (25, 50, 100, 200 rows).
   - Real-time search and sorting by any column (ascending/descending).
@@ -55,6 +58,26 @@ A local, 100% offline web tool for inspecting, editing, and managing SQLite, Pos
 
 3. **Open in your browser:**
    Navigate to [http://127.0.0.1:8000](http://127.0.0.1:8000).
+
+---
+
+## Saved connections
+
+`config.json` (git-ignored; copy [`config.example.json`](./config.example.json)) can declare
+connection profiles that appear under **Saved Connections** on the start screen:
+
+- `type`: `mongodb`, `postgresql` or `sqlite` (`path`), plus the usual `host`, `port`,
+  `database`, `user`, `password`, `auth_source`/`tls` (MongoDB), `sslmode` (PostgreSQL) or `uri`.
+- Any string may use `${VAR}` or `${VAR:-default}`. Values come from the process environment
+  first, then from `env_file` (a `KEY=VALUE` file, relative to `config.json`'s folder), so
+  passwords never have to be written in `config.json`. The UI only receives names, labels,
+  types and non-templated hosts/databases.
+- `ssh_tunnel`: `{host, user, port, password | key_path, local_port, remote_host, remote_port}`.
+  tabula runs `ssh -N -L` (password auth needs `sshpass`) and connects through
+  `127.0.0.1:local_port`; if that port is already listening, the existing tunnel is reused.
+  The tunnel is closed on disconnect and on shutdown.
+- `auto_connect: true` connects the first such profile when the server starts.
+- `TABULA_CONFIG=/path/to/config.json` uses a config file outside the repository.
 
 ---
 

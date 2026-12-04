@@ -10,9 +10,11 @@ from backend.app.adapters.postgres import PostgreSQLDataSource
 from backend.app.adapters.sqlite import SQLiteDataSource
 from backend.app.core.config import get_config
 from backend.app.core.manager import db_manager
+from backend.app.core.profiles import ProfileError, connect_profile, list_profiles
 from backend.app.core.models import (
     AppConfig,
     ConnectionInfo,
+    ConnectionProfileInfo,
     FsBrowseResponse,
     FsItem,
     MongoConnectRequest,
@@ -174,6 +176,26 @@ def connect_mongo(req: MongoConnectRequest):
     except Exception as e:
         ds.close()
         raise HTTPException(status_code=400, detail=f"Failed to connect to MongoDB: {str(e)}")
+
+
+@router.get("/connection/profiles", response_model=List[ConnectionProfileInfo])
+def get_connection_profiles():
+    """List the saved connection profiles from config.json (without credentials)."""
+    return [ConnectionProfileInfo(**p) for p in list_profiles()]
+
+
+@router.post("/connection/profiles/{name}/connect", response_model=ConnectionInfo)
+def connect_saved_profile(name: str):
+    """Connect using a saved profile (opening its SSH tunnel if it declares one)."""
+    try:
+        ds, tunnel = connect_profile(name)
+    except ProfileError as e:
+        status = 404 if "not found" in str(e) else 400
+        raise HTTPException(status_code=status, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to connect with profile '{name}': {str(e)}")
+    db_manager.set_active_source(ds, tunnel=tunnel, profile=name)
+    return db_manager.get_connection_info()
 
 
 @router.get("/connection/status", response_model=ConnectionInfo)
