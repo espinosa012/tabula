@@ -65,6 +65,36 @@ body {
     white-space: nowrap;
 }
 
+/* MongoDB: one collapsible group per database of the server */
+.db-group-header {
+    display: flex !important;
+    align-items: center;
+    font-weight: 600 !important;
+    background: #f7fafc !important;
+    border-top: 1px solid #edf2f7;
+    cursor: pointer;
+}
+
+.db-group-header .table-list-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.db-group-header.db-active {
+    background: #f0fff4 !important;
+}
+
+.db-group-header .caret.icon {
+    margin-right: 0.15rem !important;
+    color: #a0aec0;
+}
+
+#tables-list .item.db-child {
+    padding-left: 1.9rem !important;
+}
+
 .table-list-item .row-actions {
     flex: 0 0 auto;
     margin-left: 0.5rem;

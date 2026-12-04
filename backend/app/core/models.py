@@ -29,6 +29,19 @@ class TableSummary(BaseModel):
     row_count: Optional[int] = None
 
 
+class DatabaseSummary(BaseModel):
+    """A database on a multi-database server (MongoDB) with its collections."""
+    name: str
+    size_bytes: int = 0
+    active: bool = False
+    collections: List[TableSummary] = []
+
+
+class SelectDatabaseRequest(BaseModel):
+    """Switch the active database of the current server connection."""
+    name: str
+
+
 class PaginationParams(BaseModel):
     """Parameters for paginating and sorting records."""
     page: int = Field(default=1, ge=1)
@@ -118,7 +131,7 @@ class MongoConnectionParams(BaseModel):
     """Parameters to connect to a MongoDB database."""
     host: str = "localhost"
     port: int = 27017
-    database: str = "test"
+    database: Optional[str] = None  # empty: first user database on the server
     user: str = ""
     password: str = ""
     auth_source: str = "admin"

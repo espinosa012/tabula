@@ -10,7 +10,10 @@ A local, 100% offline web tool for inspecting, editing, and managing SQLite, Pos
   - Open any SQLite database by entering its path directly or using the assisted local file browser.
   - Create new SQLite databases from scratch.
   - Connect to local or remote PostgreSQL databases with either host/port/user parameters or a `postgresql://` URI.
-  - Connect to local or remote MongoDB databases with either host/port/user parameters or a `mongodb://` / `mongodb+srv://` URI.
+  - Connect to local or remote MongoDB servers with either host/port/user parameters or a `mongodb://` / `mongodb+srv://` URI.
+    MongoDB connections are server-level: the sidebar lists every database on the server as a
+    collapsible group with its collections, and clicking a collection of another database
+    switches to it without reconnecting (`GET /api/databases`, `POST /api/databases/select`).
   - Test a PostgreSQL or MongoDB connection before activating it.
   - History of recent databases for one-click access.
   - Saved connection profiles in `config.json` (MongoDB, PostgreSQL, SQLite) with `${VAR}`
@@ -68,6 +71,8 @@ connection profiles that appear under **Saved Connections** on the start screen:
 
 - `type`: `mongodb`, `postgresql` or `sqlite` (`path`), plus the usual `host`, `port`,
   `database`, `user`, `password`, `auth_source`/`tls` (MongoDB), `sslmode` (PostgreSQL) or `uri`.
+  For MongoDB `database` is optional and only picks the initially active database: without it
+  the first user database is opened, and every database on the server is browsable anyway.
 - Any string may use `${VAR}` or `${VAR:-default}`. Values come from the process environment
   first, then from `env_file` (a `KEY=VALUE` file, relative to `config.json`'s folder), so
   passwords never have to be written in `config.json`. The UI only receives names, labels,

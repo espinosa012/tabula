@@ -8,7 +8,6 @@
       "type": "mongodb",
       "host": "127.0.0.1",
       "port": 27017,
-      "database": "${MONGO_DB:-test}",
       "user": "${MONGO_USER}",
       "password": "${MONGO_PASSWORD}",
       "auth_source": "admin",

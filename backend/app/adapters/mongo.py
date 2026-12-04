@@ -20,6 +20,7 @@ from backend.app.core.models import (
     ColumnDefinition,
     ConnectionInfo,
     CreateTableRequest,
+    DatabaseSummary,
     PaginatedRecords,
     PaginationParams,
     QueryResult,
@@ -32,6 +33,9 @@ DEFAULT_DATABASE = "test"
 DEFAULT_AUTH_SOURCE = "admin"
 SCHEMA_SAMPLE_SIZE = 50
 DEFAULT_FIND_LIMIT = 100
+# Internal databases hidden from the database browser.
+SYSTEM_DATABASES = ("admin", "config", "local")
+_INVALID_DB_CHARS = set('/\\. "$*<>:|?')
 
 # Operations accepted by the JSON console.
 READ_OPERATIONS = ("find", "findone", "aggregate", "count", "distinct", "listcollections")
@@ -355,7 +359,9 @@ class MongoDataSource(BaseDataSource):
         self.close()
 
         clean_path = path.strip() if path else ""
-        selected_db = (database or DEFAULT_DATABASE).strip() or DEFAULT_DATABASE
+        # Connections are server-level: without a database the first user
+        # database on the server becomes the active one (see list_databases).
+        selected_db = (database or "").strip() or None
 
         if clean_path:
             if not (clean_path.startswith("mongodb://") or clean_path.startswith("mongodb+srv://")):
@@ -404,7 +410,78 @@ class MongoDataSource(BaseDataSource):
             raise RuntimeError(f"Could not connect to MongoDB: {exc}")
 
         self._client = client
+        if not self._database:
+            self._database = self._default_database(client)
         self._db = client[self._database]
+        return self.get_connection_info()
+
+    @staticmethod
+    def _user_database_names(client: MongoClient) -> List[str]:
+        """Names of the non-system databases (empty if the user cannot list them)."""
+        try:
+            names = client.list_database_names()
+        except Exception:
+            return []
+        return sorted(n for n in names if n not in SYSTEM_DATABASES)
+
+    @classmethod
+    def _default_database(cls, client: MongoClient) -> str:
+        names = cls._user_database_names(client)
+        return names[0] if names else DEFAULT_DATABASE
+
+    # ------------------------------------------------------------------
+    # Databases on the server
+    # ------------------------------------------------------------------
+    def list_databases(self, include_collections: bool = True) -> List[DatabaseSummary]:
+        """Every user database on the server (plus the active one), with its collections."""
+        if not self.is_connected():
+            raise RuntimeError("Database not connected.")
+
+        sizes: Dict[str, int] = {}
+        try:
+            for entry in self._client.list_databases():
+                name = entry.get("name")
+                if name:
+                    sizes[name] = int(entry.get("sizeOnDisk") or 0)
+        except Exception:
+            for name in self._user_database_names(self._client):
+                sizes[name] = 0
+
+        names = sorted(n for n in sizes if n not in SYSTEM_DATABASES)
+        # A database only shows up in listDatabases once it holds data.
+        if self._database not in names:
+            names.append(self._database)
+            names.sort()
+
+        result: List[DatabaseSummary] = []
+        for name in names:
+            collections: List[TableSummary] = []
+            if include_collections:
+                try:
+                    collections = self._collection_summaries(self._client[name])
+                except Exception:
+                    collections = []
+            result.append(
+                DatabaseSummary(
+                    name=name,
+                    size_bytes=sizes.get(name, 0),
+                    active=name == self._database,
+                    collections=collections,
+                )
+            )
+        return result
+
+    def use_database(self, name: str) -> ConnectionInfo:
+        """Make another database of the same server the active one (no reconnect)."""
+        if not self.is_connected():
+            raise RuntimeError("Database not connected.")
+        clean = (name or "").strip()
+        if not clean:
+            raise ValueError("The database name cannot be empty.")
+        if any(ch in _INVALID_DB_CHARS for ch in clean) or len(clean) > 63:
+            raise ValueError(f"Invalid MongoDB database name: '{clean}'.")
+        self._database = clean
+        self._db = self._client[clean]
         return self.get_connection_info()
 
     def close(self) -> None:
@@ -461,43 +538,38 @@ class MongoDataSource(BaseDataSource):
     # ------------------------------------------------------------------
     # Catalog inspection
     # ------------------------------------------------------------------
+    @staticmethod
+    def _names_in(db: Any) -> List[str]:
+        """User collection/view names of ``db``, excluding system namespaces."""
+        return sorted(n for n in db.list_collection_names() if not n.startswith("system."))
+
+    @staticmethod
+    def _views_in(db: Any) -> set:
+        """Set of view names in ``db``, falling back to an empty set."""
+        try:
+            return {entry.get("name") for entry in db.list_collections() if entry.get("type") == "view"}
+        except Exception:
+            return set()
+
     def _collection_names(self) -> List[str]:
         """Return user collection/view names, excluding system namespaces."""
-        names = []
-        for name in self._db.list_collection_names():
-            if name.startswith("system."):
-                continue
-            names.append(name)
-        return sorted(names)
+        return self._names_in(self._db)
 
     def _view_names(self) -> set:
         """Return the set of view names, falling back to an empty set."""
-        try:
-            return {
-                entry.get("name")
-                for entry in self._db.list_collections()
-                if entry.get("type") == "view"
-            }
-        except (NotImplementedError, AttributeError):
-            return set()
-        except Exception:
-            return set()
+        return self._views_in(self._db)
 
     def _is_view(self, collection_name: str) -> bool:
         """Best-effort check for MongoDB views (falls back to False)."""
         return collection_name in self._view_names()
 
-    def list_collections(self) -> List[TableSummary]:
-        """List collections and views with document counts."""
-        if not self.is_connected():
-            raise RuntimeError("Database not connected.")
-
-        view_names = self._view_names()
+    def _collection_summaries(self, db: Any) -> List[TableSummary]:
+        view_names = self._views_in(db)
         summaries: List[TableSummary] = []
-        for name in self._collection_names():
+        for name in self._names_in(db):
             kind = "view" if name in view_names else "table"
             count = None
-            collection = self._db[name]
+            collection = db[name]
             try:
                 if kind == "view":
                     count = int(collection.count_documents({}))
@@ -510,6 +582,12 @@ class MongoDataSource(BaseDataSource):
                     count = None
             summaries.append(TableSummary(name=name, type=kind, row_count=count))
         return summaries
+
+    def list_collections(self) -> List[TableSummary]:
+        """List collections and views with document counts."""
+        if not self.is_connected():
+            raise RuntimeError("Database not connected.")
+        return self._collection_summaries(self._db)
 
     def get_schema(self, collection_name: str) -> TableSchema:
         """Infer a schema by sampling documents in the collection."""

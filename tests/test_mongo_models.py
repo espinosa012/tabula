@@ -11,7 +11,7 @@ def test_mongo_connection_params_defaults():
     params = MongoConnectionParams()
     assert params.host == "localhost"
     assert params.port == 27017
-    assert params.database == "test"
+    assert params.database is None  # server-level connection by default
     assert params.auth_source == "admin"
     assert params.tls is False
 
