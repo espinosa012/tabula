@@ -99,6 +99,8 @@ $(document).ready(function () {
                 title: escapeHtml(title),
                 message: escapeHtml(message),
                 class: type === "error" ? "error" : type === "success" ? "success" : "info",
+                showIcon: type === "error" ? "exclamation circle" : type === "success" ? "check circle" : "info circle",
+                displayTime: type === "error" ? 6000 : 3500,
                 showProgress: "bottom",
                 position: "bottom right",
             });
@@ -127,18 +129,20 @@ $(document).ready(function () {
         state.dbType = info.db_type || "sqlite";
         state.activeDatabase = info.database || null;
 
-        let statusHtml = "";
+        let engineName = "SQLite";
+        let target = info.path || "";
         if (state.dbType === "mongo") {
-            const hostDisplay = info.host ? `${info.host}:${info.port || 27017}` : "MongoDB";
-            const dbDisplay = info.database || "test";
-            statusHtml = `<span class="ui green empty circular label"></span> &nbsp; <span title="${escapeHtml(info.path)}"><i class="leaf icon"></i> <strong>${escapeHtml(dbDisplay)}</strong> (${escapeHtml(hostDisplay)}) &nbsp; <small style="color: #cbd5e1;">${formatBytes(info.size_bytes)}</small></span>`;
+            engineName = "MongoDB";
+            const hostDisplay = info.host ? `${info.host}:${info.port || 27017}` : "";
+            target = [hostDisplay, info.database].filter(Boolean).join(" · ");
         } else if (state.dbType === "postgres") {
-            const hostDisplay = info.host ? `${info.host}:${info.port || 5432}` : "PostgreSQL";
-            const dbDisplay = info.database || "postgres";
-            statusHtml = `<span class="ui green empty circular label"></span> &nbsp; <span title="${escapeHtml(info.path)}"><i class="server icon"></i> <strong>${escapeHtml(dbDisplay)}</strong> (${escapeHtml(hostDisplay)}) &nbsp; <small style="color: #cbd5e1;">${formatBytes(info.size_bytes)}</small></span>`;
-        } else {
-            statusHtml = `<span class="ui green empty circular label"></span> &nbsp; <span title="${escapeHtml(info.path)}"><strong>${escapeHtml(getFileName(info.path))}</strong> (${formatBytes(info.size_bytes)})</span>`;
+            engineName = "PostgreSQL";
+            const hostDisplay = info.host ? `${info.host}:${info.port || 5432}` : "";
+            target = [hostDisplay, info.database || "postgres"].filter(Boolean).join(" · ");
         }
+        const size = info.size_bytes ? ` · ${formatBytes(info.size_bytes)}` : "";
+        const statusHtml = `<span class="status-dot on"></span><strong>${engineName}</strong>` +
+            `<span class="conn-path" title="${escapeHtml(info.path || "")}">${escapeHtml(target)}${escapeHtml(size)}</span>`;
 
         $("#nav-db-status").html(statusHtml);
     }
@@ -209,7 +213,7 @@ $(document).ready(function () {
 
         $("#views-list").empty();
         $("#count-views").text("0");
-        $("#nav-db-status").html('<span class="ui grey empty circular label"></span> &nbsp; Disconnected');
+        $("#nav-db-status").html('<span class="status-dot"></span> Not connected');
         $("#btn-refresh-all, #btn-disconnect").hide();
         $("#view-workspace").hide();
         $("#view-connection").show();
@@ -217,6 +221,7 @@ $(document).ready(function () {
         $("#empty-table-state").show();
         applyDbTypeLabels();
         updateSqlTerminalTitle();
+        resetSqlResults();
     }
 
     // Makes workspace labels follow the active engine (table vs collection, SQL vs JSON).
@@ -229,37 +234,39 @@ $(document).ready(function () {
             : "SELECT * FROM my_table LIMIT 50;";
 
         $("#lbl-tables-section").text(objectsWord);
-        $("#filter-tables").attr("placeholder", `Filter ${objectsWord.toLowerCase()} & views...`);
+        $("#filter-tables").attr("placeholder", `Filter ${objectsWord.toLowerCase()} & views`);
         $("#btn-filter-tables-toggle").attr("title", `Filter ${objectsWord.toLowerCase()} and views`);
-        $("#lbl-new-table").text(isMongo ? "New Collection" : "New Table");
-        $("#lbl-empty-message").text(`Select a ${objectWord} from the left panel or create a new one`);
-        $("#lbl-tab-data").text(isMongo ? "Data" : "Data (DML)");
-        $("#lbl-tab-schema").text(isMongo ? "Structure" : "Structure (DDL)");
-        $("#lbl-tab-sql").text(isMongo ? "Query Console" : "SQL Console");
-        $("#lbl-add-record").text(isMongo ? "New Document" : "New Record");
-        $("#lbl-structure-title").text(isMongo ? "Collection Structure" : "Structure and Columns");
-        $("#lbl-add-column").text(isMongo ? "Add Field" : "Add Column");
-        $("#lbl-drop-table").text(isMongo ? "Drop Collection" : "Drop Table");
-        $("#lbl-schema-type-header").text(isMongo ? "Inferred Type" : "SQLite Type");
+        $("#lbl-new-table").text(isMongo ? "New collection" : "New table");
+        $("#btn-modal-create-table").attr("title", isMongo ? "New collection" : "New table");
+        $("#lbl-empty-heading").text(`Pick a ${objectWord} to start`);
+        $("#lbl-empty-message").text(`Choose a ${objectWord} or custom view in the sidebar to browse its data, or create a new one.`);
+        $("#lbl-tab-data").text("Data");
+        $("#lbl-tab-schema").text("Structure");
+        $("#lbl-tab-sql").text(isMongo ? "Query console" : "SQL console");
+        $("#lbl-add-record").text(isMongo ? "New document" : "New record");
+        $("#lbl-structure-title").text(isMongo ? "Collection structure" : "Structure and columns");
+        $("#lbl-add-column").text(isMongo ? "Add field" : "Add column");
+        $("#lbl-drop-table").text(isMongo ? "Drop collection" : "Drop table");
+        $("#lbl-schema-type-header").text(isMongo ? "Inferred type" : "Type");
         $("#lbl-query-console-title").text(isMongo ? "MongoDB Query Console" : "SQL Query Console");
-        $("#lbl-open-console").text(isMongo ? "Open Query Console" : "Open SQL Console");
-        $("#lbl-run-query").text(isMongo ? "Run Query" : "Run SQL");
+        $("#lbl-open-console").text(isMongo ? "Open query console" : "Open SQL console");
+        $("#lbl-run-query").text("Run");
         $("#lbl-terminal-prompt").text(isMongo ? "mongo>" : state.dbType === "postgres" ? "psql>" : "sqlite>");
         $("#mongo-query-help").toggle(isMongo);
-        $("#lbl-create-table-title").text(isMongo ? "Create New Collection" : "Create New Table");
-        $("#lbl-create-table-name").text(isMongo ? "Collection Name:" : "Table Name:");
-        $("#lbl-create-table-confirm").text(isMongo ? "Create Collection" : "Create Table");
+        $("#lbl-create-table-title").text(isMongo ? "Create collection" : "Create table");
+        $("#lbl-create-table-name").text(isMongo ? "Collection name" : "Table name");
+        $("#lbl-create-table-confirm").text(isMongo ? "Create collection" : "Create table");
         $("#lbl-column-definition").toggle(!isMongo);
         $("#create-tbl-columns-section").toggle(!isMongo);
         $("#mongo-create-note").toggle(isMongo);
-        $("#lbl-add-column-title").text(isMongo ? "Add Field to" : "Add Column to");
-        $("#lbl-add-column-name").text(isMongo ? "Field Name:" : "Column Name:");
-        $("#lbl-add-column-confirm").text(isMongo ? "Add Field" : "Add Column");
-        $("#lbl-view-query").text(isMongo ? "MongoDB Query (JSON):" : "SQL Query:");
-        $("#btn-sql-preset-select").text(isMongo ? "Find" : "SELECT *");
-        $("#btn-sql-preset-count").text(isMongo ? "Count" : "COUNT(*)");
+        $("#lbl-add-column-title").text(isMongo ? "Add field to" : "Add column to");
+        $("#lbl-add-column-name").text(isMongo ? "Field name" : "Column name");
+        $("#lbl-add-column-confirm").text(isMongo ? "Add field" : "Add column");
+        $("#lbl-view-query").text(isMongo ? "MongoDB query (JSON)" : "SQL query");
+        $("#btn-sql-preset-select").text(isMongo ? "find" : "SELECT *");
+        $("#btn-sql-preset-count").text(isMongo ? "count" : "COUNT(*)");
         $("#sql-query-input").attr("placeholder", queryPlaceholder);
-        $("#input-search-records").attr("placeholder", isMongo ? "Search documents..." : "Search in table...");
+        $("#input-search-records").attr("placeholder", isMongo ? "Search documents" : "Search in table");
         $("#input-view-sql").attr(
             "placeholder",
             isMongo
@@ -279,6 +286,7 @@ $(document).ready(function () {
     }
 
     const PROFILE_ICONS = { mongodb: "leaf", postgresql: "server", sqlite: "file alternate outline" };
+    const PROFILE_NAMES = { mongodb: "MongoDB", postgresql: "PostgreSQL", sqlite: "SQLite" };
 
     async function loadConnectionProfiles() {
         try {
@@ -287,21 +295,23 @@ $(document).ready(function () {
             $list.empty();
             if (!profiles || profiles.length === 0) {
                 $("#section-profiles").hide();
-                return;
+                return; // the finally block still refreshes the aside
             }
             profiles.forEach((profile) => {
                 // Behind an SSH tunnel the configured host is the remote end (usually 127.0.0.1): hide it.
                 const host = profile.ssh_tunnel ? null : profile.host;
-                const details = [profile.type, host, profile.database].filter(Boolean).join(" · ");
-                const tunnel = profile.ssh_tunnel ? ' <span class="ui mini basic label"><i class="lock icon"></i>SSH tunnel</span>' : "";
+                const details = [host, profile.database].filter(Boolean).join(" · ") || "—";
+                const tags = [`<span class="tag"><i class="${PROFILE_ICONS[profile.type] || "database"} icon"></i>${escapeHtml(PROFILE_NAMES[profile.type] || profile.type)}</span>`];
+                if (profile.ssh_tunnel) tags.push('<span class="tag"><i class="lock icon"></i>SSH tunnel</span>');
+                if (profile.auto_connect) tags.push('<span class="tag accent">Auto-connect</span>');
                 const $item = $(`
-                    <div class="item fs-item" style="display: flex; align-items: center; gap: 0.5rem;">
-                        <i class="${PROFILE_ICONS[profile.type] || "database"} icon"></i>
-                        <div class="content" style="flex: 1; min-width: 0;">
-                            <div class="header">${escapeHtml(profile.label)}${tunnel}</div>
-                            <div class="description" style="font-size: 0.85em; color: #718096;">${escapeHtml(details)}</div>
+                    <div class="conn-item">
+                        <div class="conn-item-body">
+                            <div class="conn-item-title">${escapeHtml(profile.label)}</div>
+                            <div class="conn-item-detail">${escapeHtml(details)}</div>
+                            <div class="conn-item-tags">${tags.join("")}</div>
                         </div>
-                        <button class="ui mini primary basic button btn-connect-profile" style="flex-shrink: 0;">Connect</button>
+                        <button type="button" class="ui mini button btn-connect-profile">Connect</button>
                     </div>
                 `);
                 $item.find(".btn-connect-profile").on("click", function (e) {
@@ -313,6 +323,8 @@ $(document).ready(function () {
             $("#section-profiles").show();
         } catch (e) {
             console.warn("Could not load connection profiles:", e);
+        } finally {
+            updateConnectionAside();
         }
     }
 
@@ -356,13 +368,13 @@ $(document).ready(function () {
                 $("#section-recent-dbs").show();
                 sqliteRecents.forEach((path) => {
                     const $item = $(`
-                        <div class="item fs-item">
-                            <i class="database icon"></i>
-                            <div class="content" style="flex: 1;">
-                                <div class="header">${escapeHtml(getFileName(path))}</div>
-                                <div class="description" style="font-size: 0.85em; color: #718096;">${escapeHtml(path)}</div>
+                        <div class="conn-item clickable" title="Use this path">
+                            <i class="history icon"></i>
+                            <div class="conn-item-body">
+                                <div class="conn-item-title">${escapeHtml(getFileName(path))}</div>
+                                <div class="conn-item-detail">${escapeHtml(path)}</div>
                             </div>
-                            <button class="ui mini basic button btn-connect-recent">Connect</button>
+                            <button type="button" class="ui mini button btn-connect-recent">Connect</button>
                         </div>
                     `);
                     $item.find(".btn-connect-recent").on("click", function (e) {
@@ -382,12 +394,12 @@ $(document).ready(function () {
                 $("#section-recent-pg").show();
                 pgRecents.forEach((path) => {
                     const $item = $(`
-                        <div class="item fs-item">
-                            <i class="server icon"></i>
-                            <div class="content" style="flex: 1;">
-                                <div class="header">${escapeHtml(path)}</div>
+                        <div class="conn-item clickable" title="Use this URL">
+                            <i class="history icon"></i>
+                            <div class="conn-item-body">
+                                <div class="conn-item-detail" style="margin: 0; color: var(--ink);">${escapeHtml(path)}</div>
                             </div>
-                            <button class="ui mini basic button btn-connect-recent-pg">Connect</button>
+                            <button type="button" class="ui mini button btn-connect-recent-pg">Connect</button>
                         </div>
                     `);
                     $item.find(".btn-connect-recent-pg").on("click", function (e) {
@@ -408,12 +420,12 @@ $(document).ready(function () {
                 $("#section-recent-mongo").show();
                 mongoRecents.forEach((path) => {
                     const $item = $(`
-                        <div class="item fs-item">
-                            <i class="leaf icon"></i>
-                            <div class="content" style="flex: 1;">
-                                <div class="header">${escapeHtml(path)}</div>
+                        <div class="conn-item clickable" title="Use this URL">
+                            <i class="history icon"></i>
+                            <div class="conn-item-body">
+                                <div class="conn-item-detail" style="margin: 0; color: var(--ink);">${escapeHtml(path)}</div>
                             </div>
-                            <button class="ui mini basic button btn-connect-recent-mongo">Connect</button>
+                            <button type="button" class="ui mini button btn-connect-recent-mongo">Connect</button>
                         </div>
                     `);
                     $item.find(".btn-connect-recent-mongo").on("click", function (e) {
@@ -431,6 +443,8 @@ $(document).ready(function () {
             }
         } catch (e) {
             console.warn("Could not load recent databases:", e);
+        } finally {
+            updateConnectionAside();
         }
     }
 
@@ -466,29 +480,50 @@ $(document).ready(function () {
         }
     }
 
-    // Engine Selector Switcher
-    $("#btn-select-engine-sqlite").on("click", function () {
-        $(this).addClass("positive active");
-        $("#btn-select-engine-pg, #btn-select-engine-mongo").removeClass("positive active");
-        $("#container-engine-sqlite").show();
-        $("#container-engine-pg, #container-engine-mongo").hide();
-    });
+    // Engine Selector Switcher: tiles + the matching form container. The recent
+    // list in the aside follows the engine through #view-connection[data-engine].
+    function selectEngine(engine) {
+        $("#engine-selector .engine-tile").removeClass("active").attr("aria-pressed", "false");
+        $(`#btn-select-engine-${engine}`).addClass("active").attr("aria-pressed", "true");
+        $("#container-engine-sqlite").toggle(engine === "sqlite");
+        $("#container-engine-pg").toggle(engine === "pg");
+        $("#container-engine-mongo").toggle(engine === "mongo");
+        $("#view-connection").attr("data-engine", engine);
+        if (engine === "pg") $("#pg-connection-tabs .item").tab();
+        if (engine === "mongo") $("#mongo-connection-tabs .item").tab();
+        updateConnectionAside();
+    }
 
-    $("#btn-select-engine-pg").on("click", function () {
-        $(this).addClass("positive active");
-        $("#btn-select-engine-sqlite, #btn-select-engine-mongo").removeClass("positive active");
-        $("#container-engine-sqlite, #container-engine-mongo").hide();
-        $("#container-engine-pg").show();
-        $("#pg-connection-tabs .item").tab();
-    });
+    // Hide the aside (and let the form take the full width) when it has nothing to show.
+    function updateConnectionAside() {
+        const engine = $("#view-connection").attr("data-engine") || "sqlite";
+        const recentId = { sqlite: "#section-recent-dbs", pg: "#section-recent-pg", mongo: "#section-recent-mongo" }[engine];
+        const hasProfiles = $("#list-profiles").children().length > 0;
+        const hasRecent = $(recentId).find(".conn-item").length > 0;
+        $("#conn-layout").toggleClass("has-aside", hasProfiles || hasRecent);
+    }
 
-    $("#btn-select-engine-mongo").on("click", function () {
-        $(this).addClass("positive active");
-        $("#btn-select-engine-sqlite, #btn-select-engine-pg").removeClass("positive active");
-        $("#container-engine-sqlite, #container-engine-pg").hide();
-        $("#container-engine-mongo").show();
-        $("#mongo-connection-tabs .item").tab();
+    $("#btn-select-engine-sqlite").on("click", () => selectEngine("sqlite"));
+    $("#btn-select-engine-pg").on("click", () => selectEngine("pg"));
+    $("#btn-select-engine-mongo").on("click", () => selectEngine("mongo"));
+
+    // ================= THEME =================
+    // index.html sets data-theme before first paint; this only toggles and persists it.
+    function syncThemeToggle() {
+        const dark = document.documentElement.getAttribute("data-theme") === "dark";
+        const label = dark ? "Switch to light theme" : "Switch to dark theme";
+        $("#btn-theme-toggle").attr({ "aria-label": label, title: label });
+    }
+    $("#btn-theme-toggle").on("click", function () {
+        const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try {
+            localStorage.setItem("tabula-theme", next);
+        } catch (e) {}
+        syncThemeToggle();
+        if (sqlEditor) sqlEditor.refresh();
     });
+    syncThemeToggle();
 
     // PostgreSQL Connection & Testing Logic
     function getPgParamsFromForm() {
@@ -761,13 +796,19 @@ $(document).ready(function () {
         state.fsBrowser.mode = mode;
         state.fsBrowser.targetInputId = targetInputId;
         $("#btn-fs-select-current").toggle(mode === "dir");
+        $("#fs-title").text(mode === "dir" ? "Choose a folder" : "Open a database file");
+        $("#fs-hint").text(
+            mode === "dir"
+                ? "Open a folder, then use “Select this folder”."
+                : "Click a database file to use it. Files marked .db, .sqlite or .sqlite3 are highlighted."
+        );
         loadFsDirectory(initialPath || "");
         $("#modal-fs-browser").modal("show");
     }
 
     async function loadFsDirectory(path) {
         const $list = $("#fs-item-list");
-        $list.html('<div class="ui active centered inline loader"></div>');
+        $list.html('<div class="fs-note"><div class="ui active mini inline loader"></div> Loading…</div>');
 
         try {
             const url = path ? `/api/fs/browse?path=${encodeURIComponent(path)}` : "/api/fs/browse";
@@ -776,37 +817,40 @@ $(document).ready(function () {
 
             // Render breadcrumbs
             renderFsBreadcrumbs(data.current_path, data.parent_path);
+            $("#fs-current-path").text(data.current_path).attr("title", data.current_path);
 
             $list.empty();
 
             // Option to go up to the parent directory
             if (data.parent_path) {
                 const $parent = $(`
-                    <div class="item fs-item">
-                        <i class="folder open outline icon"></i>
-                        <div class="content"><strong>.. (Go up one level)</strong></div>
-                    </div>
+                    <button type="button" class="fs-item is-up" role="listitem">
+                        <i class="level up alternate icon"></i>
+                        <span class="fs-name">..</span>
+                        <span class="fs-meta">Parent folder</span>
+                    </button>
                 `);
                 $parent.on("click", () => loadFsDirectory(data.parent_path));
                 $list.append($parent);
             }
 
             if (!data.items || data.items.length === 0) {
-                $list.append('<div class="item" style="color: #a0aec0;">Empty directory</div>');
+                $list.append('<div class="fs-note">This folder is empty.</div>');
                 return;
             }
 
             data.items.forEach((item) => {
-                const iconClass = item.is_dir ? "folder icon yellow" : item.is_db ? "database icon green" : "file outline icon grey";
-                const sizeLabel = item.size_bytes ? `(${formatBytes(item.size_bytes)})` : "";
+                const kind = item.is_dir ? "is-dir" : item.is_db ? "is-db" : "is-file";
+                const iconClass = item.is_dir ? "folder icon" : item.is_db ? "database icon" : "file outline icon";
+                const sizeLabel = item.size_bytes ? formatBytes(item.size_bytes) : "";
+                const selectable = item.is_dir || state.fsBrowser.mode === "file";
                 const $it = $(`
-                    <div class="item fs-item">
+                    <button type="button" class="fs-item ${kind}" role="listitem" ${selectable ? "" : "disabled"}>
                         <i class="${iconClass}"></i>
-                        <div class="content" style="flex: 1;">
-                            <span class="header">${escapeHtml(item.name)}</span>
-                            <span style="font-size: 0.8em; color: #718096; margin-left: 0.5rem;">${sizeLabel}</span>
-                        </div>
-                    </div>
+                        <span class="fs-name">${escapeHtml(item.name)}</span>
+                        <span class="fs-meta">${escapeHtml(sizeLabel)}</span>
+                        ${item.is_dir ? '<i class="angle right icon fs-chevron"></i>' : ""}
+                    </button>
                 `);
 
                 if (item.is_dir) {
@@ -820,7 +864,7 @@ $(document).ready(function () {
                 $list.append($it);
             });
         } catch (err) {
-            $list.html(`<div class="ui negative message">${escapeHtml(err.message)}</div>`);
+            $list.html(`<div class="fs-note is-error"><i class="exclamation circle icon"></i> ${escapeHtml(err.message)}</div>`);
         }
     }
 
@@ -830,19 +874,18 @@ $(document).ready(function () {
         const parts = currentPath.split("/").filter(Boolean);
         let accumulated = "";
 
-        $bc.append('<i class="home icon"></i> ');
-        const $root = $('<a class="section">/</a>');
+        const $root = $('<button type="button" class="crumb" aria-label="Root folder"><i class="hdd outline icon"></i></button>');
         $root.on("click", () => loadFsDirectory("/"));
         $bc.append($root);
 
         parts.forEach((p, idx) => {
             accumulated += "/" + p;
             const target = accumulated;
-            $bc.append(' <i class="right angle icon divider"></i> ');
+            $bc.append('<span class="crumb-sep" aria-hidden="true">/</span>');
             if (idx === parts.length - 1) {
-                $bc.append(`<div class="active section">${escapeHtml(p)}</div>`);
+                $bc.append(`<span class="crumb active" aria-current="location">${escapeHtml(p)}</span>`);
             } else {
-                const $sec = $(`<a class="section">${escapeHtml(p)}</a>`);
+                const $sec = $(`<button type="button" class="crumb">${escapeHtml(p)}</button>`);
                 $sec.on("click", () => loadFsDirectory(target));
                 $bc.append($sec);
             }
@@ -870,9 +913,9 @@ $(document).ready(function () {
     function updateEmptyStateCreateButton() {
         const hasTables = state.tables.length > 0;
         if (state.dbType === "mongo") {
-            $("#btn-empty-create-table-label").text(hasTables ? "Add New Collection" : "Create First Collection");
+            $("#btn-empty-create-table-label").text(hasTables ? "New collection" : "Create first collection");
         } else {
-            $("#btn-empty-create-table-label").text(hasTables ? "Add New Table" : "Create First Table");
+            $("#btn-empty-create-table-label").text(hasTables ? "New table" : "Create first table");
         }
     }
 
@@ -919,9 +962,10 @@ $(document).ready(function () {
         const isView = t.type === "view";
         const isMongo = state.dbType === "mongo";
         const inActiveDb = !dbName || dbName === state.activeDatabase;
-        const icon = isView ? "eye icon blue" : isMongo ? "leaf icon green" : "table icon";
-        const countLabel = t.row_count !== null && t.row_count !== undefined ? `<span class="ui mini label">${t.row_count}</span>` : "";
-        const activeClass = inActiveDb && state.activeTable === t.name ? "active teal" : "";
+        const icon = isView ? "eye outline icon" : isMongo ? "file alternate outline icon" : "table icon";
+        const countLabel = t.row_count !== null && t.row_count !== undefined
+            ? `<span class="ws-item-count">${escapeHtml(formatCount(t.row_count))}</span>` : "";
+        const activeClass = inActiveDb && state.activeTable === t.name ? "active" : "";
         const dropLabel = isView ? "Drop view" : isMongo ? "Drop collection" : "Drop table";
         const renameItem = isView
             ? ""
@@ -930,12 +974,12 @@ $(document).ready(function () {
                         </div>`;
 
         const $item = $(`
-            <a class="item table-list-item ${activeClass} ${dbName ? "db-child" : ""}" data-table="${escapeHtml(t.name)}">
+            <div class="ws-item ${activeClass} ${dbName ? "db-child" : ""}" data-table="${escapeHtml(t.name)}" role="button" tabindex="0">
                 <i class="${icon}"></i>
-                <span class="table-list-name" title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</span>
+                <span class="ws-item-name" title="${escapeHtml(t.name)}">${escapeHtml(t.name)}</span>
                 ${countLabel}
-                <div class="ui dropdown row-actions">
-                    <i class="ellipsis vertical icon"></i>
+                <div class="ui dropdown row-actions" aria-label="Actions for ${escapeHtml(t.name)}">
+                    <i class="ellipsis horizontal icon"></i>
                     <div class="menu">
                         ${renameItem}
                         <div class="item row-action-drop">
@@ -943,7 +987,7 @@ $(document).ready(function () {
                         </div>
                     </div>
                 </div>
-            </a>
+            </div>
         `);
 
         const inDb = async (fn) => {
@@ -970,6 +1014,12 @@ $(document).ready(function () {
             if ($(e.target).closest(".row-actions").length) return;
             inDb(() => selectActiveTable(t.name));
         });
+        $item.on("keydown", function (e) {
+            if ((e.key === "Enter" || e.key === " ") && e.target === this) {
+                e.preventDefault();
+                inDb(() => selectActiveTable(t.name));
+            }
+        });
         return $item;
     }
 
@@ -983,7 +1033,7 @@ $(document).ready(function () {
         } else {
             const filtered = state.tables.filter((t) => t.name.toLowerCase().includes(filter));
             if (filtered.length === 0) {
-                $list.append('<div class="item" style="color: #a0aec0;">No matching tables</div>');
+                $list.append(`<div class="ws-list-note">${filter ? "No matching tables" : "No tables yet"}</div>`);
                 return;
             }
             filtered.forEach((t) => $list.append(buildTableItem(t, null)));
@@ -1016,13 +1066,15 @@ $(document).ready(function () {
             const collapsed = !filter && state.collapsedDbs.has(db.name);
             const size = db.size_bytes ? ` · ${formatBytes(db.size_bytes)}` : "";
             const $header = $(`
-                <a class="item db-group-header ${isActive ? "db-active" : ""}" data-db="${escapeHtml(db.name)}"
+                <button type="button" class="db-group-header ${isActive ? "db-active" : ""}" data-db="${escapeHtml(db.name)}"
+                   aria-expanded="${collapsed ? "false" : "true"}"
                    title="${escapeHtml(db.name)}${size}${isActive ? " · active database" : " · click a collection to switch to this database"}">
-                    <i class="caret ${collapsed ? "right" : "down"} icon"></i>
-                    <i class="database icon ${isActive ? "green" : "grey"}"></i>
-                    <span class="table-list-name">${escapeHtml(db.name)}</span>
-                    <span class="ui mini ${isActive ? "green" : ""} label">${collections.length}</span>
-                </a>
+                    <i class="angle ${collapsed ? "right" : "down"} icon"></i>
+                    <i class="database icon"></i>
+                    <span class="ws-item-name">${escapeHtml(db.name)}</span>
+                    ${isActive ? '<span class="tag accent">active</span>' : ""}
+                    <span class="ws-item-count">${collections.length}</span>
+                </button>
             `);
             $header.on("click", function () {
                 if (state.collapsedDbs.has(db.name)) state.collapsedDbs.delete(db.name);
@@ -1034,12 +1086,12 @@ $(document).ready(function () {
 
             if (collapsed) return;
             if (visible.length === 0) {
-                $list.append('<div class="item db-child" style="color: #a0aec0;">No collections</div>');
+                $list.append('<div class="ws-list-note db-child">No collections</div>');
             }
             visible.forEach((c) => $list.append(buildTableItem(c, db.name)));
         });
         if (shown === 0) {
-            $list.append('<div class="item" style="color: #a0aec0;">No matching collections</div>');
+            $list.append('<div class="ws-list-note">No matching collections</div>');
         }
     }
 
@@ -1074,10 +1126,7 @@ $(document).ready(function () {
     // a magnifier when empty and an "x" (which clears the filter) once there is text.
     function updateTablesFilterButton() {
         const hasText = $("#filter-tables").val().length > 0;
-        $("#btn-filter-tables-toggle")
-            .toggleClass("search", !hasText)
-            .toggleClass("times", hasText)
-            .attr("title", hasText ? "Clear filter" : "Filter tables & views");
+        $("#btn-filter-tables-toggle").toggle(hasText);
     }
 
     $("#filter-tables").on("input", function () {
@@ -1123,13 +1172,11 @@ $(document).ready(function () {
         $("#active-table-panel").show();
         $("#active-table-name").text(state.activeTable);
         $("#badge-active-type").hide();
-        if (!$("#table-total-records").length) {
-            $("#active-table-subheader").html('Total: <span id="table-total-records">0</span> records');
-        }
+        $("#active-table-subheader").text("Loading…");
         $("#btn-add-record").show();
         $("#table-schema-actions").show();
         $("#view-schema-actions").hide();
-        $("#schema-sql-view-title").text(state.dbType === "mongo" ? "Collection Notes" : "CREATE SQL Statement");
+        $("#schema-sql-view-title").text(state.dbType === "mongo" ? "Collection notes" : "CREATE statement");
 
         await loadTableSchema();
         await loadTableRecords();
@@ -1154,9 +1201,8 @@ $(document).ready(function () {
 
         if (state.views.length === 0) {
             $list.append(`
-                <div class="item" style="color: #a0aec0; font-size: 0.85em; text-align: center; padding: 0.8rem 0.5rem;">
-                    No custom views yet.<br>
-                    <a href="#" id="link-create-first-view" style="color: #00b5ad; cursor: pointer; text-decoration: underline;">Create view</a>
+                <div class="ws-list-note">
+                    No custom views yet. <a href="#" id="link-create-first-view">Create one</a>
                 </div>
             `);
             $list.find("#link-create-first-view").on("click", function (e) {
@@ -1171,20 +1217,20 @@ $(document).ready(function () {
         );
 
         if (filtered.length === 0) {
-            $list.append('<div class="item" style="color: #a0aec0; font-size: 0.85em;">No matching views</div>');
+            $list.append('<div class="ws-list-note">No matching views</div>');
             return;
         }
 
         filtered.forEach((v) => {
             const isActive = state.activeView && state.activeView.id === v.id;
-            const activeClass = isActive ? "active teal" : "";
+            const activeClass = isActive ? "active" : "";
 
             const $item = $(`
-                <a class="item table-list-item ${activeClass}" data-view-id="${escapeHtml(v.id)}">
-                    <i class="bookmark icon teal"></i>
-                    <span class="table-list-name" title="${escapeHtml(v.name)}">${escapeHtml(v.name)}</span>
-                    <div class="ui dropdown row-actions">
-                        <i class="ellipsis vertical icon"></i>
+                <div class="ws-item ${activeClass}" data-view-id="${escapeHtml(v.id)}" role="button" tabindex="0">
+                    <i class="eye outline icon"></i>
+                    <span class="ws-item-name" title="${escapeHtml(v.name)}">${escapeHtml(v.name)}</span>
+                    <div class="ui dropdown row-actions" aria-label="Actions for ${escapeHtml(v.name)}">
+                        <i class="ellipsis horizontal icon"></i>
                         <div class="menu">
                             <div class="item row-action-view-open-sql">
                                 <i class="terminal icon"></i> Open in SQL Console
@@ -1193,11 +1239,11 @@ $(document).ready(function () {
                                 <i class="edit icon"></i> Edit view
                             </div>
                             <div class="item row-action-view-delete">
-                                <i class="trash icon red"></i> Delete view
+                                <i class="trash icon"></i> Delete view
                             </div>
                         </div>
                     </div>
-                </a>
+                </div>
             `);
 
             $item.find(".row-actions").on("click", function (e) {
@@ -1222,6 +1268,12 @@ $(document).ready(function () {
             $item.on("click", function (e) {
                 if ($(e.target).closest(".row-actions").length) return;
                 selectActiveView(v.id);
+            });
+            $item.on("keydown", function (e) {
+                if ((e.key === "Enter" || e.key === " ") && e.target === this) {
+                    e.preventDefault();
+                    selectActiveView(v.id);
+                }
             });
 
             $list.append($item);
@@ -1262,16 +1314,13 @@ $(document).ready(function () {
         $("#empty-table-state").hide();
         $("#active-table-panel").show();
         $("#active-table-name").text(state.activeView.name);
-        $("#badge-active-type").text("Custom View").show();
-        $("#active-table-subheader").html(
-            `Total: <span id="table-total-records">0</span> records` +
-            (state.activeView.description ? ` &bull; <em>${escapeHtml(state.activeView.description)}</em>` : "")
-        );
+        $("#badge-active-type").text("Custom view · read-only").show();
+        $("#active-table-subheader").text("Loading…");
         $("#btn-add-record").hide();
 
         $("#table-schema-actions").hide();
         $("#view-schema-actions").show();
-        $("#schema-sql-view-title").text("View SQL Query");
+        $("#schema-sql-view-title").text("View query · stored in views.json");
         $("#schema-sql-view").text(state.activeView.sql);
 
         await loadViewRecords();
@@ -1303,11 +1352,7 @@ $(document).ready(function () {
             state.pagination.totalRecords = data.total;
             state.pagination.totalPages = data.total_pages;
 
-            $("#table-total-records").text(data.total);
-            $("#lbl-page-current").text(data.page);
-            $("#lbl-page-num").text(data.page);
-            $("#lbl-page-total").text(data.total_pages);
-
+            updatePagingInfo(data);
             renderRecordsTable(data, true);
         } catch (err) {
             $body.html(`<tr><td colspan="100" class="negative center aligned">${escapeHtml(err.message)}</td></tr>`);
@@ -1315,7 +1360,7 @@ $(document).ready(function () {
     }
 
     function openCreateViewModal(initialSql = "") {
-        $("#modal-custom-view-title").html('<i class="bookmark icon teal"></i> Create New Custom View');
+        $("#modal-custom-view-title").text("New custom view");
         $("#input-view-id").val("");
         $("#input-view-name").val("");
         $("#input-view-description").val("");
@@ -1327,18 +1372,18 @@ $(document).ready(function () {
         }
         $("#input-view-sql").val(defaultQuery || "");
         $("#view-test-result").hide().empty();
-        $("#btn-confirm-save-view").text("Save View");
+        $("#btn-confirm-save-view").text("Save view");
         $("#modal-custom-view").modal("show");
     }
 
     function openEditViewModal(view) {
-        $("#modal-custom-view-title").html(`<i class="edit icon teal"></i> Edit Custom View: ${escapeHtml(view.name)}`);
+        $("#modal-custom-view-title").html(`Edit view <span class="mono">${escapeHtml(view.name)}</span>`);
         $("#input-view-id").val(view.id);
         $("#input-view-name").val(view.name);
         $("#input-view-description").val(view.description || "");
         $("#input-view-sql").val(view.sql);
         $("#view-test-result").hide().empty();
-        $("#btn-confirm-save-view").text("Update View");
+        $("#btn-confirm-save-view").text("Update view");
         $("#modal-custom-view").modal("show");
     }
 
@@ -1352,12 +1397,12 @@ $(document).ready(function () {
     }
 
     function confirmDeleteView(view) {
-        $("#confirm-delete-title").text("Delete Custom View");
+        $("#confirm-delete-title").text("Delete custom view");
         $("#confirm-delete-message").html(
-            `Are you sure you want to delete custom view <strong>${escapeHtml(view.name)}</strong>? This will remove the view from local storage. Your database is not modified.`
+            `Delete the custom view <strong>${escapeHtml(view.name)}</strong>? It is removed from views.json; the database is not modified.`
         );
 
-        $("#btn-confirm-delete-execute").off("click").on("click", async function () {
+        $("#btn-confirm-delete-execute").text("Delete").off("click").on("click", async function () {
             try {
                 await apiRequest(`/api/views/${encodeURIComponent(view.id)}`, { method: "DELETE" });
                 showToast("View Deleted", `Custom view "${view.name}" deleted successfully`, "info");
@@ -1418,15 +1463,34 @@ $(document).ready(function () {
             state.pagination.totalRecords = data.total;
             state.pagination.totalPages = data.total_pages;
 
-            $("#table-total-records").text(data.total);
-            $("#lbl-page-current").text(data.page);
-            $("#lbl-page-num").text(data.page);
-            $("#lbl-page-total").text(data.total_pages);
-
+            updatePagingInfo(data);
             renderRecordsTable(data, false);
         } catch (err) {
             $body.html(`<tr><td colspan="100" class="negative center aligned">${escapeHtml(err.message)}</td></tr>`);
         }
+    }
+
+    // Subtitle ("1,284 records · 5 columns"), range text and pager labels.
+    function updatePagingInfo(data) {
+        const noun = state.dbType === "mongo" ? "document" : "record";
+        const cols = (data.columns || []).length;
+        const parts = [`${formatCount(data.total)} ${noun}${data.total === 1 ? "" : "s"}`];
+        if (cols) parts.push(`${cols} ${state.dbType === "mongo" ? "field" : "column"}${cols === 1 ? "" : "s"}`);
+        if (state.activeView && state.activeView.description) parts.push(state.activeView.description);
+        $("#active-table-subheader").text(parts.join(" · "));
+
+        const first = data.total ? (data.page - 1) * data.page_size + 1 : 0;
+        const last = Math.min(data.page * data.page_size, data.total);
+        $("#lbl-page-range").text(data.total ? `Showing ${formatCount(first)}–${formatCount(last)} of ${formatCount(data.total)}` : "");
+        $("#lbl-page-current").text(data.page);
+        $("#lbl-page-num").text(data.page);
+        $("#lbl-page-total").text(Math.max(1, data.total_pages));
+        $("#btn-page-first, #btn-page-prev").prop("disabled", data.page <= 1);
+        $("#btn-page-next, #btn-page-last").prop("disabled", data.page >= data.total_pages);
+    }
+
+    function formatCount(n) {
+        return typeof n === "number" ? n.toLocaleString("en-US") : String(n);
     }
 
     function renderRecordsTable(data, isCustomView = false) {
@@ -1441,10 +1505,11 @@ $(document).ready(function () {
             return;
         }
 
-        // Header
+        // Header: name, type (from the loaded schema) and sort state; click to sort.
         const $trHead = $("<tr></tr>");
-        if (!isCustomView) {
-            $trHead.append('<th style="width: 80px; text-align: center;">Actions</th>');
+        const colTypes = {};
+        if (!isCustomView && state.activeSchema && state.activeSchema.columns) {
+            state.activeSchema.columns.forEach((c) => { colTypes[c.name] = c.type; });
         }
 
         data.columns.forEach((col) => {
@@ -1454,11 +1519,11 @@ $(document).ready(function () {
             if (isSorted) {
                 sortIcon = state.pagination.sortDir === "desc" ? '<i class="sort down icon"></i>' : '<i class="sort up icon"></i>';
             }
+            const type = colTypes[col] ? `<span class="col-type">${escapeHtml(colTypes[col])}</span>` : "";
 
             const $th = $(`
-                <th>
-                    ${escapeHtml(col)} ${isPk ? '<span class="badge-pk">PK</span>' : ""}
-                    ${sortIcon}
+                <th scope="col" aria-sort="${isSorted ? (state.pagination.sortDir === "desc" ? "descending" : "ascending") : "none"}">
+                    <span class="th-inner">${isPk ? '<i class="key icon pk-icon" title="Primary key"></i>' : ""}${escapeHtml(col)}${type}${sortIcon}</span>
                 </th>
             `);
 
@@ -1474,30 +1539,22 @@ $(document).ready(function () {
 
             $trHead.append($th);
         });
+        if (!isCustomView) {
+            $trHead.append('<th scope="col" class="actions-col"><span class="sr-only">Actions</span></th>');
+        }
         $head.append($trHead);
 
         // Rows
         const totalColSpan = data.columns.length + (isCustomView ? 0 : 1);
         if (!data.records || data.records.length === 0) {
-            $body.append(`<tr><td colspan="${totalColSpan}" class="center aligned" style="color: #a0aec0; padding: 2rem;">No records available</td></tr>`);
+            const noun = state.dbType === "mongo" ? "documents" : "records";
+            const msg = state.pagination.search ? `No ${noun} match “${escapeHtml(state.pagination.search)}”.` : `No ${noun} yet.`;
+            $body.append(`<tr class="empty-row"><td colspan="${totalColSpan}">${msg}</td></tr>`);
             return;
         }
 
         data.records.forEach((row) => {
             const $tr = $("<tr></tr>");
-
-            // Action buttons (only for editable tables)
-            if (!isCustomView) {
-                const $tdActions = $('<td style="text-align: center;"></td>');
-                const $btnEdit = $('<button class="ui mini icon button basic teal" title="Edit row"><i class="edit icon"></i></button>');
-                const $btnDel = $('<button class="ui mini icon button basic red" title="Delete row"><i class="trash icon"></i></button>');
-
-                $btnEdit.on("click", () => openEditRecordModal(row, data.pk_columns));
-                $btnDel.on("click", () => confirmDeleteRecord(row, data.pk_columns));
-
-                $tdActions.append($btnEdit).append(" ").append($btnDel);
-                $tr.append($tdActions);
-            }
 
             // Data cells
             data.columns.forEach((col) => {
@@ -1505,15 +1562,30 @@ $(document).ready(function () {
                 let displayVal = val;
                 let cellClass = "";
                 if (val === null || val === undefined) {
-                    displayVal = "NULL";
+                    displayVal = state.dbType === "mongo" ? "null" : "NULL";
                     cellClass = "cell-null";
                 } else if (typeof val === "object") {
                     displayVal = JSON.stringify(val);
+                } else if (typeof val === "number") {
+                    cellClass = "cell-num";
                 }
 
                 const $td = $(`<td class="${cellClass}" title="${escapeHtml(String(displayVal))}">${escapeHtml(String(displayVal))}</td>`);
                 $tr.append($td);
             });
+
+            // Row actions (only for editable tables), at the end of the row
+            if (!isCustomView) {
+                const $tdActions = $('<td class="actions-col"></td>');
+                const $btnEdit = $('<button type="button" class="icon-btn" title="Edit row" aria-label="Edit row"><i class="pencil alternate icon"></i></button>');
+                const $btnDel = $('<button type="button" class="icon-btn danger" title="Delete row" aria-label="Delete row"><i class="trash alternate outline icon"></i></button>');
+
+                $btnEdit.on("click", () => openEditRecordModal(row, data.pk_columns));
+                $btnDel.on("click", () => confirmDeleteRecord(row, data.pk_columns));
+
+                $tdActions.append($btnEdit).append($btnDel);
+                $tr.append($tdActions);
+            }
 
             $body.append($tr);
         });
@@ -1525,11 +1597,11 @@ $(document).ready(function () {
             data.columns.forEach((col) => {
                 $schemaBody.append(`
                     <tr>
-                        <td><strong>${escapeHtml(col)}</strong></td>
-                        <td>EXPRESSION</td>
-                        <td>-</td>
-                        <td>-</td>
-                        <td>-</td>
+                        <td class="mono">${escapeHtml(col)}</td>
+                        <td class="cell-muted">expression</td>
+                        <td class="cell-muted">—</td>
+                        <td class="cell-muted">—</td>
+                        <td class="cell-muted">—</td>
                     </tr>
                 `);
             });
@@ -1643,7 +1715,7 @@ $(document).ready(function () {
         if (!state.activeSchema) return;
         state.editingRecordPk = null;
         const noun = state.dbType === "mongo" ? "Document" : "Record";
-        $("#modal-record-title").html(`<i class="plus icon"></i> Insert New ${noun}`);
+        $("#modal-record-title").html(`Insert ${noun.toLowerCase()} into <span class="mono">${escapeHtml(state.activeTable)}</span>`);
         renderRecordFields({});
         $("#modal-record-editor").modal("show");
     }
@@ -1662,7 +1734,7 @@ $(document).ready(function () {
 
         state.editingRecordPk = pkValues;
         const noun = state.dbType === "mongo" ? "Document" : "Record";
-        $("#modal-record-title").html(`<i class="edit icon"></i> Edit ${noun}`);
+        $("#modal-record-title").html(`Edit ${noun.toLowerCase()} in <span class="mono">${escapeHtml(state.activeTable)}</span>`);
         renderRecordFields(row);
         $("#modal-record-editor").modal("show");
     }
@@ -1680,16 +1752,18 @@ $(document).ready(function () {
                 : (currentVal ?? "");
 
             // Disable input if it is an autoincrement key when inserting
-            const isDisabled = isAutoInc && !isEditing ? "disabled placeholder='(Auto-numbered)'" : "";
+            const isDisabled = isAutoInc && !isEditing ? "disabled placeholder='Auto-numbered'" : "";
+            const inputId = "rec-field-" + Math.random().toString(36).slice(2, 10);
 
             const $field = $(`
-                <div class="field">
-                    <label>
-                        ${escapeHtml(col.name)} <span style="font-weight: normal; color: #718096;">(${escapeHtml(col.type)})</span>
-                        ${col.is_pk ? '<span class="badge-pk">PK</span>' : ""}
-                        ${col.not_null ? '<span style="color: red;">*</span>' : ""}
+                <div class="field record-field">
+                    <label for="${inputId}">
+                        <span class="rf-name">${escapeHtml(col.name)}</span>
+                        <span class="rf-type">${escapeHtml(col.type || "")}</span>
+                        ${col.is_pk ? '<span class="tag accent">PK</span>' : ""}
+                        ${col.not_null ? '<span class="tag">NOT NULL</span>' : ""}
                     </label>
-                    <input type="text" class="field-record-input" data-col="${escapeHtml(col.name)}" value="${escapeHtml(String(displayVal))}" ${isDisabled}>
+                    <input type="text" id="${inputId}" class="field-record-input mono-input" data-col="${escapeHtml(col.name)}" value="${escapeHtml(String(displayVal))}" ${isDisabled}>
                 </div>
             `);
             $container.append($field);
@@ -1744,14 +1818,14 @@ $(document).ready(function () {
             pkValues["_rowid_"] = row["_rowid_"];
         }
 
-        $("#confirm-delete-title").text(state.dbType === "mongo" ? "Delete Document" : "Delete Record");
+        $("#confirm-delete-title").text(state.dbType === "mongo" ? "Delete document" : "Delete record");
         $("#confirm-delete-message").text(
             state.dbType === "mongo"
-                ? `Are you sure you want to delete this document from collection '${state.activeTable}'?`
-                : `Are you sure you want to delete this record from table '${state.activeTable}'?`
+                ? `Delete this document from collection “${state.activeTable}”? This cannot be undone.`
+                : `Delete this record from table “${state.activeTable}”? This cannot be undone.`
         );
 
-        $("#btn-confirm-delete-execute").off("click").on("click", async function () {
+        $("#btn-confirm-delete-execute").text("Delete").off("click").on("click", async function () {
             try {
                 await apiRequest(`/api/tables/${encodeURIComponent(state.activeTable)}/records/delete`, {
                     method: "POST",
@@ -1775,14 +1849,15 @@ $(document).ready(function () {
         $body.empty();
 
         schema.columns.forEach((col) => {
-            const pkBadge = col.is_pk ? '<span class="ui orange tiny label">Yes</span>' : '<span style="color: #a0aec0;">No</span>';
-            const notNullBadge = col.not_null ? '<span class="ui red tiny label">NOT NULL</span>' : '<span style="color: #a0aec0;">Nullable</span>';
-            const defaultText = col.default_value !== null ? `<code>${escapeHtml(col.default_value)}</code>` : '<span style="color: #a0aec0;">-</span>';
+            const pkBadge = col.is_pk ? '<span class="tag accent"><i class="key icon"></i>Primary key</span>' : '<span class="cell-muted">—</span>';
+            const notNullBadge = col.not_null ? "Yes" : '<span class="cell-muted">—</span>';
+            const defaultText = col.default_value !== null && col.default_value !== undefined
+                ? `<span class="mono">${escapeHtml(col.default_value)}</span>` : '<span class="cell-muted">—</span>';
 
             $body.append(`
                 <tr>
-                    <td><strong>${escapeHtml(col.name)}</strong></td>
-                    <td><code>${escapeHtml(col.type)}</code></td>
+                    <td class="mono">${escapeHtml(col.name)}</td>
+                    <td class="mono cell-muted">${escapeHtml(col.type)}</td>
                     <td>${pkBadge}</td>
                     <td>${notNullBadge}</td>
                     <td>${defaultText}</td>
@@ -1815,43 +1890,20 @@ $(document).ready(function () {
 
     function addColumnRow(name, type, isPk, autoInc, notNull, dflt) {
         const rowId = "col-row-" + Date.now() + "-" + Math.floor(Math.random() * 1000);
+        const types = ["INTEGER", "TEXT", "REAL", "BLOB", "NUMERIC"];
+        const options = types
+            .map((t) => `<option value="${t}" ${t === type ? "selected" : ""}>${t}</option>`)
+            .join("");
         const $row = $(`
-            <div class="fields" id="${rowId}" style="border-bottom: 1px dashed #e2e8f0; padding-bottom: 0.5rem; margin-bottom: 0.5rem;">
-                <div class="six wide field">
-                    <label>Name</label>
-                    <input type="text" class="col-def-name" value="${escapeHtml(name)}" placeholder="column" required>
-                </div>
-                <div class="four wide field">
-                    <label>Type</label>
-                    <select class="ui dropdown col-def-type">
-                        <option value="INTEGER" ${type === "INTEGER" ? "selected" : ""}>INTEGER</option>
-                        <option value="TEXT" ${type === "TEXT" ? "selected" : ""}>TEXT</option>
-                        <option value="REAL" ${type === "REAL" ? "selected" : ""}>REAL</option>
-                        <option value="BLOB" ${type === "BLOB" ? "selected" : ""}>BLOB</option>
-                        <option value="NUMERIC" ${type === "NUMERIC" ? "selected" : ""}>NUMERIC</option>
-                    </select>
-                </div>
-                <div class="two wide field" style="display: flex; flex-direction: column; justify-content: center;">
-                    <div class="ui checkbox">
-                        <input type="checkbox" class="col-def-pk" ${isPk ? "checked" : ""}>
-                        <label>PK</label>
-                    </div>
-                    <div class="ui checkbox" style="margin-top: 4px;">
-                        <input type="checkbox" class="col-def-auto" ${autoInc ? "checked" : ""}>
-                        <label>Auto</label>
-                    </div>
-                </div>
-                <div class="two wide field" style="display: flex; flex-direction: column; justify-content: center;">
-                    <div class="ui checkbox">
-                        <input type="checkbox" class="col-def-notnull" ${notNull ? "checked" : ""}>
-                        <label>Not Null</label>
-                    </div>
-                </div>
-                <div class="two wide field" style="display: flex; align-items: flex-end;">
-                    <button type="button" class="ui mini red icon button btn-remove-col-row" title="Remove row">
-                        <i class="times icon"></i>
-                    </button>
-                </div>
+            <div class="col-def-row" id="${rowId}">
+                <input type="text" class="col-def-name mono-input" value="${escapeHtml(name)}" placeholder="column_name" aria-label="Column name" required>
+                <select class="col-def-type" aria-label="Column type">${options}</select>
+                <input type="checkbox" class="tb-check col-def-pk" aria-label="Primary key" ${isPk ? "checked" : ""}>
+                <input type="checkbox" class="tb-check col-def-auto" aria-label="Auto increment" ${autoInc ? "checked" : ""}>
+                <input type="checkbox" class="tb-check col-def-notnull" aria-label="Not null" ${notNull ? "checked" : ""}>
+                <button type="button" class="icon-btn danger btn-remove-col-row" title="Remove column" aria-label="Remove column">
+                    <i class="trash alternate outline icon"></i>
+                </button>
             </div>
         `);
 
@@ -1860,7 +1912,6 @@ $(document).ready(function () {
         });
 
         $("#create-tbl-columns-container").append($row);
-        $row.find(".ui.dropdown").dropdown();
     }
 
     $("#btn-confirm-create-table").on("click", async function () {
@@ -1873,7 +1924,7 @@ $(document).ready(function () {
         const columns = [];
         let valid = true;
 
-        $("#create-tbl-columns-container .fields").each(function () {
+        $("#create-tbl-columns-container .col-def-row").each(function () {
             const name = $(this).find(".col-def-name").val().trim();
             const type = $(this).find(".col-def-type").val();
             const isPk = $(this).find(".col-def-pk").is(":checked");
@@ -2021,7 +2072,7 @@ $(document).ready(function () {
         const isMongo = state.dbType === "mongo";
         const kindLabel = isView ? "View" : isMongo ? "Collection" : "Table";
 
-        $("#confirm-delete-title").text(`Drop ${kindLabel}`);
+        $("#confirm-delete-title").text(`Drop ${kindLabel.toLowerCase()}`);
         $("#confirm-delete-message").html(
             isView
                 ? `Are you sure you want to drop view <strong>${escapeHtml(name)}</strong>? The view will be removed, but its underlying data is preserved.`
@@ -2030,7 +2081,7 @@ $(document).ready(function () {
                 : `Are you sure you want to permanently drop table <strong>${escapeHtml(name)}</strong>? All its data will be destroyed.`
         );
 
-        $("#btn-confirm-delete-execute").off("click").on("click", async function () {
+        $("#btn-confirm-delete-execute").text("Drop").off("click").on("click", async function () {
             try {
                 await apiRequest(`/api/tables/${encodeURIComponent(name)}/drop`, {
                     method: "DELETE",
@@ -2073,7 +2124,7 @@ $(document).ready(function () {
 
         sqlEditor = CodeMirror.fromTextArea(el, {
             mode: "text/x-sql",
-            theme: "dracula",
+            theme: "tabula",
             lineNumbers: true,
             lineWrapping: true,
             indentUnit: 4,
@@ -2117,19 +2168,22 @@ $(document).ready(function () {
         }
     }
 
-    // Keeps the terminal title bar showing the connected database file or host.
+    // Keeps the console bar showing the connected database (file name or database).
     function updateSqlTerminalTitle() {
         if (!state.connected || !state.dbPath) {
-            $("#sql-terminal-title").text("sql console — not connected");
+            $("#sql-terminal-title").text("not connected");
             return;
         }
-        if (state.dbType === "mongo") {
-            $("#sql-terminal-title").text(`mongosh — ${state.dbPath}`);
-        } else if (state.dbType === "postgres") {
-            $("#sql-terminal-title").text(`psql — ${state.dbPath}`);
+        if (state.dbType === "mongo" || state.dbType === "postgres") {
+            $("#sql-terminal-title").text(state.activeDatabase || state.dbPath);
         } else {
-            $("#sql-terminal-title").text(`sqlite — ${getFileName(state.dbPath)}`);
+            $("#sql-terminal-title").text(getFileName(state.dbPath));
         }
+    }
+
+    // Show the run shortcut the way this platform writes it.
+    if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+        $("#lbl-run-shortcut").text("⌘ Enter");
     }
 
     initSqlEditor();
@@ -2196,9 +2250,26 @@ $(document).ready(function () {
 
     $("#btn-sql-clear").on("click", function () {
         setSqlQuery("");
-        $("#sql-message-area").hide();
-        $("#sql-results-container").hide();
+        resetSqlResults();
+        focusSqlEditor();
     });
+
+    function resetSqlResults() {
+        $("#sql-result-card").hide().removeClass("is-error");
+        $("#sql-results-container").hide();
+        $("#sql-idle").show();
+    }
+
+    // Status line above the result grid (success or error).
+    function showSqlStatus(ok, title, detail) {
+        $("#sql-idle").hide();
+        $("#sql-result-card").show().toggleClass("is-error", !ok);
+        $("#sql-message-area").html(
+            `<i class="${ok ? "check" : "exclamation circle"} icon"></i>` +
+            `<strong>${escapeHtml(title)}</strong>` +
+            (detail ? `<span class="result-detail">${escapeHtml(detail)}</span>` : "")
+        );
+    }
 
     // Bound to the "Run SQL" button and to Ctrl/Cmd+Enter inside the editor.
     async function executeSql() {
@@ -2208,7 +2279,6 @@ $(document).ready(function () {
             return;
         }
 
-        const $msgArea = $("#sql-message-area");
         const $resContainer = $("#sql-results-container");
         $("#btn-execute-sql").addClass("loading disabled");
 
@@ -2218,14 +2288,15 @@ $(document).ready(function () {
                 body: JSON.stringify({ query: query }),
             });
 
-            $msgArea.show().html(`
-                <div class="ui positive message">
-                    <i class="check circle icon"></i>
-                    <strong>${escapeHtml(result.message || "Executed successfully")}</strong> (${result.execution_time_ms} ms)
-                </div>
-            `);
+            const hasGrid = result.columns && result.columns.length > 0;
+            const rowCount = hasGrid ? (result.rows || []).length : null;
+            const summary = hasGrid
+                ? `${formatCount(rowCount)} row${rowCount === 1 ? "" : "s"} returned`
+                : (result.message || "Executed successfully");
+            const ms = typeof result.execution_time_ms === "number" ? ` · ${result.execution_time_ms} ms` : "";
+            showSqlStatus(true, "Query OK", `· ${summary}${ms}`);
 
-            if (result.columns && result.columns.length > 0) {
+            if (hasGrid) {
                 renderSqlResults(result);
                 $resContainer.show();
             } else {
@@ -2248,13 +2319,7 @@ $(document).ready(function () {
                 }
             }
         } catch (err) {
-            const errorLabel = state.dbType === "mongo" ? "MongoDB Error:" : "SQL Error:";
-            $msgArea.show().html(`
-                <div class="ui negative message">
-                    <i class="exclamation triangle icon"></i>
-                    <strong>${errorLabel}</strong> ${escapeHtml(err.message)}
-                </div>
-            `);
+            showSqlStatus(false, "Query failed", err.message);
             $resContainer.hide();
         } finally {
             $("#btn-execute-sql").removeClass("loading disabled");
@@ -2271,12 +2336,12 @@ $(document).ready(function () {
 
         const $trHead = $("<tr></tr>");
         result.columns.forEach((col) => {
-            $trHead.append(`<th>${escapeHtml(col)}</th>`);
+            $trHead.append(`<th scope="col">${escapeHtml(col)}</th>`);
         });
         $head.append($trHead);
 
         if (!result.rows || result.rows.length === 0) {
-            $body.append(`<tr><td colspan="${result.columns.length}" class="center aligned" style="color: #a0aec0;">0 rows returned</td></tr>`);
+            $body.append(`<tr class="empty-row"><td colspan="${result.columns.length}">The query returned no rows.</td></tr>`);
             return;
         }
 
@@ -2287,12 +2352,14 @@ $(document).ready(function () {
                 let displayVal = val;
                 let cellClass = "";
                 if (val === null || val === undefined) {
-                    displayVal = "NULL";
+                    displayVal = state.dbType === "mongo" ? "null" : "NULL";
                     cellClass = "cell-null";
                 } else if (typeof val === "object") {
                     displayVal = JSON.stringify(val);
+                } else if (typeof val === "number") {
+                    cellClass = "cell-num";
                 }
-                $tr.append(`<td class="${cellClass}">${escapeHtml(String(displayVal))}</td>`);
+                $tr.append(`<td class="${cellClass}" title="${escapeHtml(String(displayVal))}">${escapeHtml(String(displayVal))}</td>`);
             });
             $body.append($tr);
         });
@@ -2333,7 +2400,7 @@ $(document).ready(function () {
     $("#btn-test-view-sql").on("click", async function () {
         const sql = $("#input-view-sql").val().trim();
         if (!sql) {
-            $("#view-test-result").html('<div class="ui warning message mini">Please enter a query to test.</div>').show();
+            $("#view-test-result").html('<div class="test-note warn"><i class="info circle icon"></i> Enter a query to test it.</div>').show();
             return;
         }
         $("#btn-test-view-sql").addClass("loading disabled");
@@ -2343,11 +2410,11 @@ $(document).ready(function () {
                 body: JSON.stringify({ name: "preview", sql: sql }),
             });
             $("#view-test-result").html(
-                `<div class="ui positive message mini"><i class="check circle icon"></i> Query valid! Returns ${res.total} total rows, ${res.columns.length} columns (${escapeHtml(res.columns.slice(0, 5).join(", "))}${res.columns.length > 5 ? "..." : ""}).</div>`
+                `<div class="test-note ok"><i class="check circle icon"></i><span><strong>Query OK</strong> · ${formatCount(res.total)} rows · ${res.columns.length} columns <span class="mono">${escapeHtml(res.columns.slice(0, 5).join(", "))}${res.columns.length > 5 ? "…" : ""}</span></span></div>`
             ).show();
         } catch (err) {
             $("#view-test-result").html(
-                `<div class="ui negative message mini"><i class="exclamation triangle icon"></i> ${escapeHtml(err.message)}</div>`
+                `<div class="test-note err"><i class="exclamation circle icon"></i><span><strong>Query failed</strong> · ${escapeHtml(err.message)}</span></div>`
             ).show();
         } finally {
             $("#btn-test-view-sql").removeClass("loading disabled");
