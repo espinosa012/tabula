@@ -1,185 +1,195 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>tabula | SQLite, PostgreSQL &amp; MongoDB Viewer &amp; Editor</title>
+    <script>
+        // Apply the saved (or system) theme before first paint to avoid a flash.
+        (function () {
+            var theme = null;
+            try { theme = localStorage.getItem("tabula-theme"); } catch (e) {}
+            if (theme !== "light" && theme !== "dark") {
+                theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+            }
+            document.documentElement.setAttribute("data-theme", theme);
+        })();
+    </script>
     <link rel="stylesheet" href="/css/semantic.min.css">
     <link rel="stylesheet" href="/css/codemirror.min.css">
-    <link rel="stylesheet" href="/css/codemirror-theme-dracula.min.css">
     <link rel="stylesheet" href="/css/custom.css">
+    <link rel="stylesheet" href="/css/theme.css">
 </head>
-<body>
+<body class="tb">
 
-    <!-- Top Navigation Bar -->
-    <div class="ui inverted menu" id="top-nav">
-        <div class="header item">
-            <i class="database icon"></i> tabula
+    <!-- Top bar -->
+    <header class="app-header" id="top-nav">
+        <div class="header-left">
+            <div class="brand">
+                <svg class="logo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M3 9h18M9 9v12"></path></svg>
+                tabula
+            </div>
+            <div class="conn-chip" id="nav-db-status">
+                <span class="status-dot"></span> Not connected
+            </div>
         </div>
-        <div class="item" id="nav-db-status">
-            <span class="ui grey empty circular label"></span> &nbsp; Disconnected
-        </div>
-        <div class="right menu">
-            <a class="item" id="btn-refresh-all" style="display: none;" title="Refresh catalog">
+        <div class="header-right">
+            <button type="button" class="ui button" id="btn-refresh-all" style="display: none;" title="Refresh catalog">
                 <i class="sync alternate icon"></i> Refresh
-            </a>
-            <a class="item" id="btn-disconnect" style="display: none;" title="Disconnect database">
+            </button>
+            <button type="button" class="ui button" id="btn-theme-toggle" aria-label="Switch to dark theme" title="Switch to dark theme">
+                <i class="moon outline icon theme-icon-dark"></i>
+                <i class="sun outline icon theme-icon-light"></i>
+            </button>
+            <button type="button" class="ui button" id="btn-disconnect" style="display: none;" title="Disconnect database">
                 <i class="sign out alternate icon"></i> Disconnect
-            </a>
+            </button>
         </div>
-    </div>
+    </header>
 
     <div class="ui fluid container" id="main-container">
 
         <!-- ================= CONNECTION VIEW (INITIAL) ================= -->
-        <div id="view-connection" class="ui centered grid">
-            <div class="twelve wide tablet eight wide computer column" style="margin-top: 3rem;">
-                <div class="ui raised segments">
-                    <div class="ui segment center aligned secondary">
-                        <h2 class="ui header">
-                            <i class="database icon"></i>
-                            <div class="content">
-                                tabula
-                                <div class="sub header">SQLite, PostgreSQL &amp; MongoDB Database Viewer &amp; Editor</div>
-                            </div>
-                        </h2>
-                    </div>
+        <div id="view-connection" data-engine="sqlite">
+            <h1 class="conn-title">Connect to a database</h1>
+            <p class="conn-lead">Open a SQLite file or connect to a PostgreSQL or MongoDB server. tabula runs entirely on this machine.</p>
+
+            <div class="conn-layout" id="conn-layout">
+                <aside class="conn-aside" aria-label="Saved and recent connections">
+                    <!-- ================= SAVED CONNECTION PROFILES (config.json) ================= -->
+                    <section class="side-card" id="section-profiles" style="display: none;">
+                        <div class="side-card-head">
+                            <h2>Saved connections</h2>
+                            <span class="meta">config.json</span>
+                        </div>
+                        <div id="list-profiles"></div>
+                    </section>
+
+                    <section class="side-card" id="section-recent-dbs" style="display: none;">
+                        <div class="side-card-head"><h2>Recent · SQLite</h2></div>
+                        <div id="list-recent-dbs"></div>
+                    </section>
+                    <section class="side-card" id="section-recent-pg" style="display: none;">
+                        <div class="side-card-head"><h2>Recent · PostgreSQL</h2></div>
+                        <div id="list-recent-pg"></div>
+                    </section>
+                    <section class="side-card" id="section-recent-mongo" style="display: none;">
+                        <div class="side-card-head"><h2>Recent · MongoDB</h2></div>
+                        <div id="list-recent-mongo"></div>
+                    </section>
+                </aside>
+
+                <section class="conn-main" aria-labelledby="conn-new-title">
+                    <h2 id="conn-new-title">New connection</h2>
 
                     <!-- Engine Selector -->
-                    <div class="ui segment center aligned" style="background: #f8fafc; padding: 0.75rem 1rem;">
-                        <span style="font-weight: 600; margin-right: 1rem; color: #4a5568;">Database Engine:</span>
-                        <div class="ui buttons small" id="engine-selector">
-                            <button type="button" class="ui positive button active" id="btn-select-engine-sqlite">
-                                <i class="file alternate outline icon"></i> SQLite
-                            </button>
-                            <div class="or" data-text="or"></div>
-                            <button type="button" class="ui button" id="btn-select-engine-pg">
-                                <i class="server icon"></i> PostgreSQL
-                            </button>
-                            <div class="or" data-text="or"></div>
-                            <button type="button" class="ui button" id="btn-select-engine-mongo">
-                                <i class="leaf icon"></i> MongoDB
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- ================= SAVED CONNECTION PROFILES (config.json) ================= -->
-                    <div id="section-profiles" style="margin: 1rem; display: none;">
-                        <h5 class="ui horizontal divider header">
-                            <i class="bookmark icon"></i> Saved Connections
-                        </h5>
-                        <div class="ui middle aligned selection list" id="list-profiles"></div>
+                    <div class="engine-tiles" id="engine-selector" role="group" aria-label="Database engine">
+                        <button type="button" class="engine-tile active" id="btn-select-engine-sqlite" aria-pressed="true">
+                            <i class="file alternate outline icon"></i>
+                            <span class="engine-name">SQLite</span>
+                            <span class="engine-desc">Local file</span>
+                        </button>
+                        <button type="button" class="engine-tile" id="btn-select-engine-pg" aria-pressed="false">
+                            <i class="server icon"></i>
+                            <span class="engine-name">PostgreSQL</span>
+                            <span class="engine-desc">Server</span>
+                        </button>
+                        <button type="button" class="engine-tile" id="btn-select-engine-mongo" aria-pressed="false">
+                            <i class="leaf icon"></i>
+                            <span class="engine-name">MongoDB</span>
+                            <span class="engine-desc">Server · all databases</span>
+                        </button>
                     </div>
 
                     <!-- ================= SQLITE CONTAINER ================= -->
                     <div id="container-engine-sqlite">
-                        <div class="ui top attached tabular menu" id="connection-tabs">
-                            <a class="active item" data-tab="tab-open-db">
-                                <i class="folder open icon"></i> Open Existing
-                            </a>
-                            <a class="item" data-tab="tab-create-db">
-                                <i class="plus square outline icon"></i> Create New Database
-                            </a>
+                        <div class="ui secondary menu seg-tabs" id="connection-tabs" role="tablist">
+                            <a class="active item" data-tab="tab-open-db" role="tab">Open file</a>
+                            <a class="item" data-tab="tab-create-db" role="tab">Create new</a>
                         </div>
 
                         <!-- Tab 1: Open Existing -->
-                        <div class="ui bottom attached active tab segment" data-tab="tab-open-db">
+                        <div class="ui active tab" data-tab="tab-open-db">
                             <form class="ui form" id="form-open-db">
                                 <div class="field">
-                                    <label>SQLite file path (.db, .sqlite, .sqlite3):</label>
+                                    <label for="input-open-path">Database file</label>
                                     <div class="ui action input">
-                                        <input type="text" id="input-open-path" placeholder="/absolute/path/to/my_database.sqlite" required>
-                                        <button type="button" class="ui button" id="btn-open-browse">
-                                            <i class="search icon"></i> Browse...
-                                        </button>
+                                        <input type="text" id="input-open-path" class="mono-input" placeholder="/absolute/path/to/database.sqlite" required>
+                                        <button type="button" class="ui button" id="btn-open-browse">Browse…</button>
                                     </div>
+                                    <span class="field-hint">Accepts .db, .sqlite and .sqlite3 files.</span>
                                 </div>
-                                <button type="submit" class="ui primary fluid button" id="btn-submit-open">
-                                    <i class="plug icon"></i> Connect
-                                </button>
+                                <div class="conn-actions">
+                                    <button type="submit" class="ui primary button" id="btn-submit-open">
+                                        <i class="plug icon"></i> Connect
+                                    </button>
+                                </div>
                             </form>
-
-                            <!-- Recent history -->
-                            <div id="section-recent-dbs" style="margin-top: 1.5rem; display: none;">
-                                <h5 class="ui horizontal divider header">
-                                    <i class="history icon"></i> Recent Files
-                                </h5>
-                                <div class="ui middle aligned selection list" id="list-recent-dbs"></div>
-                            </div>
                         </div>
 
                         <!-- Tab 2: Create New DB -->
-                        <div class="ui bottom attached tab segment" data-tab="tab-create-db">
+                        <div class="ui tab" data-tab="tab-create-db">
                             <form class="ui form" id="form-create-db">
-                                <div class="field">
-                                    <label>Destination directory:</label>
-                                    <div class="ui action input">
-                                        <input type="text" id="input-create-dir" placeholder="/path/to/directory" required>
-                                        <button type="button" class="ui button" id="btn-create-browse-dir">
-                                            <i class="folder icon"></i> Choose folder
-                                        </button>
+                                <div class="form-grid">
+                                    <div class="field">
+                                        <label for="input-create-dir">Folder</label>
+                                        <div class="ui action input">
+                                            <input type="text" id="input-create-dir" class="mono-input" placeholder="/path/to/folder" required>
+                                            <button type="button" class="ui button" id="btn-create-browse-dir">Choose…</button>
+                                        </div>
+                                    </div>
+                                    <div class="field">
+                                        <label for="input-create-filename">File name</label>
+                                        <input type="text" id="input-create-filename" class="mono-input" placeholder="new_database.sqlite" required>
                                     </div>
                                 </div>
-                                <div class="field">
-                                    <label>New file name:</label>
-                                    <div class="ui input">
-                                        <input type="text" id="input-create-filename" placeholder="new_database.sqlite" required>
-                                    </div>
+                                <span class="field-hint">The file must not exist yet.</span>
+                                <div class="conn-actions">
+                                    <button type="submit" class="ui primary button" id="btn-submit-create">
+                                        <i class="plus icon"></i> Create and connect
+                                    </button>
                                 </div>
-                                <button type="submit" class="ui green fluid button" id="btn-submit-create">
-                                    <i class="plus circle icon"></i> Create and Connect
-                                </button>
                             </form>
                         </div>
                     </div>
 
                     <!-- ================= POSTGRESQL CONTAINER ================= -->
                     <div id="container-engine-pg" style="display: none;">
-                        <div class="ui top attached tabular menu" id="pg-connection-tabs">
-                            <a class="active item" data-tab="tab-pg-params">
-                                <i class="sliders horizontal icon"></i> Parameters Form
-                            </a>
-                            <a class="item" data-tab="tab-pg-uri">
-                                <i class="linkify icon"></i> Connection URL
-                            </a>
+                        <div class="ui secondary menu seg-tabs" id="pg-connection-tabs" role="tablist">
+                            <a class="active item" data-tab="tab-pg-params" role="tab">Parameters</a>
+                            <a class="item" data-tab="tab-pg-uri" role="tab">Connection URL</a>
                         </div>
-
-                        <!-- Test result alert box -->
-                        <div class="ui message" id="pg-test-result" style="display: none; margin: 1rem 1rem 0 1rem;"></div>
+                        <div class="ui message test-result" id="pg-test-result" role="status" style="display: none;"></div>
 
                         <!-- Tab 1: Parameters Form -->
-                        <div class="ui bottom attached active tab segment" data-tab="tab-pg-params">
+                        <div class="ui active tab" data-tab="tab-pg-params">
                             <form class="ui form" id="form-pg-params">
-                                <div class="two fields">
+                                <div class="form-grid">
                                     <div class="field">
-                                        <label>Host:</label>
-                                        <input type="text" id="input-pg-host" placeholder="localhost" value="localhost" required>
+                                        <label for="input-pg-host">Host</label>
+                                        <input type="text" id="input-pg-host" class="mono-input" placeholder="localhost" value="localhost" required>
                                     </div>
                                     <div class="field">
-                                        <label>Port:</label>
-                                        <input type="number" id="input-pg-port" placeholder="5432" value="5432" required>
-                                    </div>
-                                </div>
-                                <div class="two fields">
-                                    <div class="field">
-                                        <label>Database:</label>
-                                        <input type="text" id="input-pg-db" placeholder="postgres" value="postgres" required>
+                                        <label for="input-pg-port">Port</label>
+                                        <input type="number" id="input-pg-port" class="mono-input" placeholder="5432" value="5432" required>
                                     </div>
                                     <div class="field">
-                                        <label>User:</label>
-                                        <input type="text" id="input-pg-user" placeholder="postgres" value="postgres" required>
+                                        <label for="input-pg-db">Database</label>
+                                        <input type="text" id="input-pg-db" class="mono-input" placeholder="postgres" value="postgres" required>
                                     </div>
-                                </div>
-                                <div class="two fields">
                                     <div class="field">
-                                        <label>Password:</label>
+                                        <label for="input-pg-user">User</label>
+                                        <input type="text" id="input-pg-user" class="mono-input" placeholder="postgres" value="postgres" required>
+                                    </div>
+                                    <div class="field">
+                                        <label for="input-pg-pass">Password</label>
                                         <input type="password" id="input-pg-pass" placeholder="Password">
                                     </div>
                                     <div class="field">
-                                        <label>SSL Mode:</label>
+                                        <label for="select-pg-sslmode">SSL mode</label>
                                         <select class="ui dropdown" id="select-pg-sslmode">
                                             <option value="prefer" selected>prefer (automatic)</option>
-                                            <option value="require">require (cloud/remote)</option>
+                                            <option value="require">require (cloud / remote)</option>
                                             <option value="disable">disable (local)</option>
                                             <option value="allow">allow</option>
                                             <option value="verify-ca">verify-ca</option>
@@ -187,479 +197,404 @@
                                         </select>
                                     </div>
                                 </div>
-                                <div class="two fields" style="margin-top: 1rem;">
-                                    <div class="field">
-                                        <button type="button" class="ui secondary fluid button" id="btn-pg-test-params">
-                                            <i class="flask icon"></i> Test Connection
-                                        </button>
-                                    </div>
-                                    <div class="field">
-                                        <button type="submit" class="ui primary fluid button" id="btn-pg-connect-params">
-                                            <i class="plug icon"></i> Connect
-                                        </button>
-                                    </div>
+                                <div class="conn-actions">
+                                    <button type="button" class="ui button" id="btn-pg-test-params">
+                                        <i class="flask icon"></i> Test connection
+                                    </button>
+                                    <button type="submit" class="ui primary button" id="btn-pg-connect-params">
+                                        <i class="plug icon"></i> Connect
+                                    </button>
                                 </div>
                             </form>
                         </div>
 
                         <!-- Tab 2: Connection URL -->
-                        <div class="ui bottom attached tab segment" data-tab="tab-pg-uri">
+                        <div class="ui tab" data-tab="tab-pg-uri">
                             <form class="ui form" id="form-pg-uri">
                                 <div class="field">
-                                    <label>PostgreSQL Connection URL (URI):</label>
-                                    <div class="ui input">
-                                        <input type="text" id="input-pg-uri" placeholder="postgresql://user:password@host:5432/dbname?sslmode=require" required>
-                                    </div>
-                                    <small style="color: #718096; display: block; margin-top: 4px;">
-                                        Supported schemes: <code>postgresql://</code> or <code>postgres://</code>
-                                    </small>
+                                    <label for="input-pg-uri">Connection URL</label>
+                                    <input type="text" id="input-pg-uri" class="mono-input" placeholder="postgresql://user:password@host:5432/dbname?sslmode=require" required>
+                                    <span class="field-hint">Supported schemes: <code>postgresql://</code> or <code>postgres://</code></span>
                                 </div>
-                                <div class="two fields" style="margin-top: 1rem;">
-                                    <div class="field">
-                                        <button type="button" class="ui secondary fluid button" id="btn-pg-test-uri">
-                                            <i class="flask icon"></i> Test Connection
-                                        </button>
-                                    </div>
-                                    <div class="field">
-                                        <button type="submit" class="ui primary fluid button" id="btn-pg-connect-uri">
-                                            <i class="plug icon"></i> Connect
-                                        </button>
-                                    </div>
+                                <div class="conn-actions">
+                                    <button type="button" class="ui button" id="btn-pg-test-uri">
+                                        <i class="flask icon"></i> Test connection
+                                    </button>
+                                    <button type="submit" class="ui primary button" id="btn-pg-connect-uri">
+                                        <i class="plug icon"></i> Connect
+                                    </button>
                                 </div>
                             </form>
-                        </div>
-
-                        <!-- Recent PostgreSQL history -->
-                        <div id="section-recent-pg" style="margin: 1.5rem 1rem 1rem 1rem; display: none;">
-                            <h5 class="ui horizontal divider header">
-                                <i class="history icon"></i> Recent PostgreSQL Connections
-                            </h5>
-                            <div class="ui middle aligned selection list" id="list-recent-pg"></div>
                         </div>
                     </div>
 
                     <!-- ================= MONGODB CONTAINER ================= -->
                     <div id="container-engine-mongo" style="display: none;">
-                        <div class="ui top attached tabular menu" id="mongo-connection-tabs">
-                            <a class="active item" data-tab="tab-mongo-params">
-                                <i class="sliders horizontal icon"></i> Parameters Form
-                            </a>
-                            <a class="item" data-tab="tab-mongo-uri">
-                                <i class="linkify icon"></i> Connection URL
-                            </a>
+                        <div class="ui secondary menu seg-tabs" id="mongo-connection-tabs" role="tablist">
+                            <a class="active item" data-tab="tab-mongo-params" role="tab">Parameters</a>
+                            <a class="item" data-tab="tab-mongo-uri" role="tab">Connection URL</a>
                         </div>
-
-                        <!-- Test result alert box -->
-                        <div class="ui message" id="mongo-test-result" style="display: none; margin: 1rem 1rem 0 1rem;"></div>
+                        <div class="ui message test-result" id="mongo-test-result" role="status" style="display: none;"></div>
 
                         <!-- Tab 1: Parameters Form -->
-                        <div class="ui bottom attached active tab segment" data-tab="tab-mongo-params">
+                        <div class="ui active tab" data-tab="tab-mongo-params">
                             <form class="ui form" id="form-mongo-params">
-                                <div class="two fields">
+                                <div class="form-grid">
                                     <div class="field">
-                                        <label>Host:</label>
-                                        <input type="text" id="input-mongo-host" placeholder="localhost" value="localhost" required>
+                                        <label for="input-mongo-host">Host</label>
+                                        <input type="text" id="input-mongo-host" class="mono-input" placeholder="localhost" value="localhost" required>
                                     </div>
                                     <div class="field">
-                                        <label>Port:</label>
-                                        <input type="number" id="input-mongo-port" placeholder="27017" value="27017" required>
-                                    </div>
-                                </div>
-                                <div class="two fields">
-                                    <div class="field">
-                                        <label>Initial database (optional):</label>
-                                        <input type="text" id="input-mongo-db" placeholder="(all databases)" title="Optional: initial database. Every database on the server is listed in the sidebar.">
+                                        <label for="input-mongo-port">Port</label>
+                                        <input type="number" id="input-mongo-port" class="mono-input" placeholder="27017" value="27017" required>
                                     </div>
                                     <div class="field">
-                                        <label>Auth Source:</label>
-                                        <input type="text" id="input-mongo-authsource" placeholder="admin" value="admin">
-                                    </div>
-                                </div>
-                                <div class="two fields">
-                                    <div class="field">
-                                        <label>User (optional):</label>
-                                        <input type="text" id="input-mongo-user" placeholder="Username">
+                                        <label for="input-mongo-db">Initial database <span class="field-optional">· optional</span></label>
+                                        <input type="text" id="input-mongo-db" class="mono-input" placeholder="all databases" title="Optional: initial database. Every database on the server is listed in the sidebar.">
                                     </div>
                                     <div class="field">
-                                        <label>Password (optional):</label>
+                                        <label for="input-mongo-authsource">Auth source</label>
+                                        <input type="text" id="input-mongo-authsource" class="mono-input" placeholder="admin" value="admin">
+                                    </div>
+                                    <div class="field">
+                                        <label for="input-mongo-user">User <span class="field-optional">· optional</span></label>
+                                        <input type="text" id="input-mongo-user" class="mono-input" placeholder="Username">
+                                    </div>
+                                    <div class="field">
+                                        <label for="input-mongo-pass">Password <span class="field-optional">· optional</span></label>
                                         <input type="password" id="input-mongo-pass" placeholder="Password">
                                     </div>
                                 </div>
-                                <div class="field">
+                                <div class="field check-row">
                                     <div class="ui checkbox">
                                         <input type="checkbox" id="check-mongo-tls">
-                                        <label>Use TLS/SSL (required by most remote and Atlas deployments)</label>
+                                        <label for="check-mongo-tls">Use TLS/SSL <span class="field-optional">— required by most remote and Atlas deployments</span></label>
                                     </div>
                                 </div>
-                                <div class="two fields" style="margin-top: 1rem;">
-                                    <div class="field">
-                                        <button type="button" class="ui secondary fluid button" id="btn-mongo-test-params">
-                                            <i class="flask icon"></i> Test Connection
-                                        </button>
-                                    </div>
-                                    <div class="field">
-                                        <button type="submit" class="ui primary fluid button" id="btn-mongo-connect-params">
-                                            <i class="plug icon"></i> Connect
-                                        </button>
-                                    </div>
+                                <div class="conn-actions">
+                                    <button type="button" class="ui button" id="btn-mongo-test-params">
+                                        <i class="flask icon"></i> Test connection
+                                    </button>
+                                    <button type="submit" class="ui primary button" id="btn-mongo-connect-params">
+                                        <i class="plug icon"></i> Connect
+                                    </button>
                                 </div>
                             </form>
                         </div>
 
                         <!-- Tab 2: Connection URL -->
-                        <div class="ui bottom attached tab segment" data-tab="tab-mongo-uri">
+                        <div class="ui tab" data-tab="tab-mongo-uri">
                             <form class="ui form" id="form-mongo-uri">
                                 <div class="field">
-                                    <label>MongoDB Connection URL (URI):</label>
-                                    <div class="ui input">
-                                        <input type="text" id="input-mongo-uri" placeholder="mongodb://user:password@host:27017/dbname" required>
-                                    </div>
-                                    <small style="color: #718096; display: block; margin-top: 4px;">
-                                        Supported schemes: <code>mongodb://</code> or <code>mongodb+srv://</code>
-                                    </small>
+                                    <label for="input-mongo-uri">Connection URL</label>
+                                    <input type="text" id="input-mongo-uri" class="mono-input" placeholder="mongodb://user:password@host:27017/dbname" required>
+                                    <span class="field-hint">Supported schemes: <code>mongodb://</code> or <code>mongodb+srv://</code></span>
                                 </div>
-                                <div class="two fields" style="margin-top: 1rem;">
-                                    <div class="field">
-                                        <button type="button" class="ui secondary fluid button" id="btn-mongo-test-uri">
-                                            <i class="flask icon"></i> Test Connection
-                                        </button>
-                                    </div>
-                                    <div class="field">
-                                        <button type="submit" class="ui primary fluid button" id="btn-mongo-connect-uri">
-                                            <i class="plug icon"></i> Connect
-                                        </button>
-                                    </div>
+                                <div class="conn-actions">
+                                    <button type="button" class="ui button" id="btn-mongo-test-uri">
+                                        <i class="flask icon"></i> Test connection
+                                    </button>
+                                    <button type="submit" class="ui primary button" id="btn-mongo-connect-uri">
+                                        <i class="plug icon"></i> Connect
+                                    </button>
                                 </div>
                             </form>
                         </div>
-
-                        <!-- Recent MongoDB history -->
-                        <div id="section-recent-mongo" style="margin: 1.5rem 1rem 1rem 1rem; display: none;">
-                            <h5 class="ui horizontal divider header">
-                                <i class="history icon"></i> Recent MongoDB Connections
-                            </h5>
-                            <div class="ui middle aligned selection list" id="list-recent-mongo"></div>
-                        </div>
                     </div>
-                </div>
+                </section>
             </div>
         </div>
 
 
         <!-- ================= WORKSPACE VIEW (CONNECTED) ================= -->
         <div id="view-workspace" style="display: none;">
-            <div class="ui grid">
-                <!-- Left Column: Tables Sidebar -->
-                <div class="four wide column">
-                    <div class="table-sidebar">
-                        <div class="ui fluid icon input small">
-                            <input type="text" id="filter-tables" placeholder="Filter tables &amp; views...">
-                            <i class="search icon" id="btn-filter-tables-toggle" title="Filter tables and views"></i>
-                        </div>
-
-                        <div class="ui horizontal divider header small sidebar-section-header">
-                            <span id="lbl-tables-section">Tables</span> (<span id="count-tables">0</span>)
-                        </div>
-
-                        <button class="ui fluid primary basic mini button" id="btn-modal-create-table">
-                            <i class="plus icon"></i> <span id="lbl-new-table">New Table</span>
+            <div class="ws-layout">
+                <!-- Sidebar: tables (or MongoDB database tree) and custom views -->
+                <nav class="ws-sidebar" aria-label="Tables and views">
+                    <div class="ws-filter">
+                        <i class="search icon ws-filter-icon" aria-hidden="true"></i>
+                        <label for="filter-tables" class="sr-only">Filter tables and views</label>
+                        <input type="text" id="filter-tables" placeholder="Filter tables &amp; views">
+                        <button type="button" class="icon-btn" id="btn-filter-tables-toggle" title="Clear filter" aria-label="Clear filter" style="display: none;">
+                            <i class="times icon"></i>
                         </button>
+                    </div>
 
-                        <div class="ui vertical menu fluid table-list-scroll" id="tables-list">
-                            <!-- Injected dynamically -->
-                        </div>
-
-                        <div class="ui horizontal divider header small sidebar-section-header" style="margin-top: 1rem;">
-                            Custom Views (<span id="count-views">0</span>)
-                        </div>
-
-                        <button class="ui fluid teal basic mini button" id="btn-modal-create-view">
-                            <i class="bookmark icon"></i> New View
+                    <div class="ws-section-head">
+                        <span><span id="lbl-tables-section">Tables</span> · <span id="count-tables">0</span></span>
+                        <button type="button" class="icon-btn" id="btn-modal-create-table" title="New table">
+                            <i class="plus icon"></i><span class="sr-only" id="lbl-new-table">New Table</span>
                         </button>
+                    </div>
+                    <div class="ws-list" id="tables-list"></div>
 
-                        <div class="ui vertical menu fluid table-list-scroll" id="views-list">
-                            <!-- Injected dynamically -->
+                    <div class="ws-section-head ws-section-gap">
+                        <span>Custom views · <span id="count-views">0</span></span>
+                        <button type="button" class="icon-btn" id="btn-modal-create-view" title="New custom view">
+                            <i class="plus icon"></i><span class="sr-only">New view</span>
+                        </button>
+                    </div>
+                    <div class="ws-list" id="views-list"></div>
+                </nav>
+
+                <main class="ws-main">
+                    <!-- Nothing selected yet -->
+                    <div id="empty-table-state" class="ws-empty">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 10h18M9 10v10"></path></svg>
+                        <h1 id="lbl-empty-heading">Pick a table to start</h1>
+                        <p id="lbl-empty-message">Choose a table or custom view in the sidebar to browse its data, or create a new one.</p>
+                        <div class="ws-empty-actions">
+                            <button type="button" class="ui primary button" id="btn-empty-create-table">
+                                <i class="plus icon"></i> <span id="btn-empty-create-table-label">New table</span>
+                            </button>
+                            <button type="button" class="ui button" id="btn-empty-open-sql">
+                                <i class="terminal icon"></i> <span id="lbl-open-console">Open SQL console</span>
+                            </button>
                         </div>
                     </div>
-                </div>
 
-                <!-- Right Column: Main Content -->
-                <div class="twelve wide column">
-                    <div class="main-workspace">
-
-                        <!-- Initial welcome message with no table selected -->
-                        <div id="empty-table-state" class="ui placeholder segment center aligned">
-                            <div class="ui icon header">
-                                <i class="table icon"></i>
-                                <span id="lbl-empty-message">Select a table from the left panel or create a new one</span>
+                    <!-- Active table / view -->
+                    <div id="active-table-panel" style="display: none;">
+                        <div class="ws-head">
+                            <div class="ws-title">
+                                <div class="ws-title-row">
+                                    <h1 id="active-table-name">table</h1>
+                                    <span class="tag accent" id="badge-active-type" style="display: none;">Custom view · read-only</span>
+                                </div>
+                                <p class="ws-subtitle" id="active-table-subheader"><span id="table-total-records">0</span> records</p>
                             </div>
-                            <div class="inline">
-                                <button class="ui primary button" id="btn-empty-create-table">
-                                    <i class="plus icon"></i> <span id="btn-empty-create-table-label">Create First Table</span>
-                                </button>
-                                <button class="ui secondary button" id="btn-empty-open-sql">
-                                    <i class="terminal icon"></i> <span id="lbl-open-console">Open SQL Console</span>
-                                </button>
+                            <div class="ui secondary pointing menu ws-tabs" id="workspace-tabs" role="tablist">
+                                <a class="active item" data-tab="tab-data" role="tab"><span id="lbl-tab-data">Data</span></a>
+                                <a class="item" data-tab="tab-schema" role="tab"><span id="lbl-tab-schema">Structure</span></a>
+                                <a class="item" data-tab="tab-sql" role="tab"><span id="lbl-tab-sql">SQL console</span></a>
                             </div>
                         </div>
 
-                        <!-- Active Table Panel -->
-                        <div id="active-table-panel" style="display: none;">
-                            <div class="ui secondary pointing menu" id="workspace-tabs">
-                                <a class="active item" data-tab="tab-data">
-                                    <i class="table icon"></i> <span id="lbl-tab-data">Data (DML)</span>
-                                </a>
-                                <a class="item" data-tab="tab-schema">
-                                    <i class="sitemap icon"></i> <span id="lbl-tab-schema">Structure (DDL)</span>
-                                </a>
-                                <a class="item" data-tab="tab-sql">
-                                    <i class="terminal icon"></i> <span id="lbl-tab-sql">SQL Console</span>
-                                </a>
+                        <!-- Tab 1: Data -->
+                        <div class="ui active tab" data-tab="tab-data">
+                            <div class="ws-toolbar">
+                                <div class="ws-search">
+                                    <i class="search icon ws-filter-icon" aria-hidden="true"></i>
+                                    <label for="input-search-records" class="sr-only">Search records</label>
+                                    <input type="text" id="input-search-records" placeholder="Search in table">
+                                    <button type="button" class="icon-btn" id="btn-search-records" title="Search" aria-label="Search">
+                                        <i class="search icon"></i>
+                                    </button>
+                                </div>
+                                <div class="ws-toolbar-spacer"></div>
+                                <button type="button" class="icon-btn" id="btn-refresh-records" title="Refresh data" aria-label="Refresh data">
+                                    <i class="redo icon"></i>
+                                </button>
+                                <button type="button" class="ui primary button" id="btn-add-record">
+                                    <i class="plus icon"></i> <span id="lbl-add-record">New record</span>
+                                </button>
                             </div>
 
-                            <!-- Tab 1: Data -->
-                            <div class="ui active tab" data-tab="tab-data">
-                                <div class="ui stackable grid middle aligned">
-                                    <div class="six wide column">
-                                        <h3 class="ui header" style="margin: 0;">
-                                            <span id="active-table-name">table</span>
-                                            <span class="ui mini teal label" id="badge-active-type" style="display: none; vertical-align: middle; margin-left: 0.5rem;">Custom View</span>
-                                            <div class="sub header" id="active-table-subheader">Total: <span id="table-total-records">0</span> records</div>
-                                        </h3>
-                                    </div>
-                                    <div class="ten wide column right aligned">
-                                        <div class="ui action input small" style="margin-right: 0.5rem;">
-                                            <input type="text" id="input-search-records" placeholder="Search in table...">
-                                            <button class="ui button" id="btn-search-records" title="Search">
-                                                <i class="search icon"></i>
-                                            </button>
-                                        </div>
-                                        <button class="ui positive mini button" id="btn-add-record">
-                                            <i class="plus icon"></i> <span id="lbl-add-record">New Record</span>
-                                        </button>
-                                        <button class="ui basic mini button" id="btn-refresh-records" title="Refresh data">
-                                            <i class="redo icon"></i>
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <!-- Data table -->
+                            <div class="data-card">
                                 <div class="data-table-container">
-                                    <table class="ui celled compact striped table data-table" id="grid-records">
+                                    <table class="data-grid data-table" id="grid-records">
                                         <thead id="grid-head"></thead>
                                         <tbody id="grid-body"></tbody>
                                     </table>
                                 </div>
-
-                                <!-- Pagination bar -->
-                                <div class="ui stackable grid middle aligned" style="margin-top: 0.5rem;">
-                                    <div class="eight wide column">
-                                        <span>Page <strong id="lbl-page-current">1</strong> of <strong id="lbl-page-total">1</strong></span>
-                                        &nbsp;&nbsp;
-                                        <select class="ui dropdown mini" id="select-page-size">
-                                            <option value="25">25 rows / page</option>
-                                            <option value="50" selected>50 rows / page</option>
-                                            <option value="100">100 rows / page</option>
-                                            <option value="200">200 rows / page</option>
-                                        </select>
+                                <div class="data-footer">
+                                    <div class="data-footer-left">
+                                        <span id="lbl-page-range"></span>
+                                        <label class="page-size">Rows per page
+                                            <select id="select-page-size">
+                                                <option value="25">25</option>
+                                                <option value="50" selected>50</option>
+                                                <option value="100">100</option>
+                                                <option value="200">200</option>
+                                            </select>
+                                        </label>
                                     </div>
-                                    <div class="eight wide column right aligned">
-                                        <div class="ui pagination mini menu" id="pagination-controls">
-                                            <a class="item" id="btn-page-first"><i class="angle double left icon"></i></a>
-                                            <a class="item" id="btn-page-prev"><i class="angle left icon"></i></a>
-                                            <a class="item active" id="lbl-page-num">1</a>
-                                            <a class="item" id="btn-page-next"><i class="angle right icon"></i></a>
-                                            <a class="item" id="btn-page-last"><i class="angle double right icon"></i></a>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <!-- Tab 2: Structure (DDL) -->
-                            <div class="ui tab" data-tab="tab-schema">
-                                <div class="ui stackable grid middle aligned">
-                                    <div class="eight wide column">
-                                        <h3 class="ui header" id="lbl-structure-title">Structure and Columns</h3>
-                                    </div>
-                                    <div class="eight wide column right aligned" id="table-schema-actions">
-                                        <button class="ui primary mini button" id="btn-modal-add-column">
-                                            <i class="plus icon"></i> <span id="lbl-add-column">Add Column</span>
-                                        </button>
-                                        <button class="ui negative mini button" id="btn-modal-drop-table">
-                                            <i class="trash icon"></i> <span id="lbl-drop-table">Drop Table</span>
-                                        </button>
-                                    </div>
-                                    <div class="eight wide column right aligned" id="view-schema-actions" style="display: none;">
-                                        <button class="ui teal mini button" id="btn-schema-edit-view">
-                                            <i class="edit icon"></i> Edit View
-                                        </button>
-                                        <button class="ui primary mini button" id="btn-schema-open-view-sql">
-                                            <i class="terminal icon"></i> Open in Console
-                                        </button>
-                                        <button class="ui negative mini button" id="btn-schema-delete-view">
-                                            <i class="trash icon"></i> Delete View
-                                        </button>
-                                    </div>
-                                </div>
-
-                                <table class="ui celled table" id="table-schema-info">
-                                    <thead>
-                                        <tr>
-                                            <th>Column</th>
-                                            <th><span id="lbl-schema-type-header">SQLite Type</span></th>
-                                            <th>Primary Key</th>
-                                            <th>Not Null</th>
-                                            <th>Default Value</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="schema-body"></tbody>
-                                </table>
-
-                                <h4 class="ui dividing header" id="schema-sql-view-title">CREATE SQL Statement</h4>
-                                <pre class="code-block" id="schema-sql-view">-- CREATE TABLE ...</pre>
-                            </div>
-
-                            <!-- Tab 3: SQL Console -->
-                            <div class="ui tab" data-tab="tab-sql">
-                                <h3 class="ui header" id="lbl-query-console-title">SQL Query Console</h3>
-                                <div class="ui form">
-                                    <div class="field">
-                                        <!-- Terminal-style editor: CodeMirror + Dracula dark theme -->
-                                        <div class="sql-terminal">
-                                            <div class="sql-terminal-bar">
-                                                <span class="sql-terminal-dot dot-red"></span>
-                                                <span class="sql-terminal-dot dot-yellow"></span>
-                                                <span class="sql-terminal-dot dot-green"></span>
-                                                <span class="sql-terminal-title" id="sql-terminal-title">sqlite :memory:</span>
-                                                <span class="sql-terminal-hint">Ctrl/Cmd + Enter to run</span>
-                                            </div>
-                                            <div class="sql-terminal-body">
-                                                <span class="sql-terminal-prompt" id="lbl-terminal-prompt">sqlite&gt;</span>
-                                                <textarea class="sql-editor-textarea" id="sql-query-input" placeholder="SELECT * FROM my_table LIMIT 50;"></textarea>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    <div id="mongo-query-help" class="ui info message" style="display: none;">
-                                        <div class="header">MongoDB JSON commands</div>
-                                        <p>
-                                            Use a JSON object with <code>collection</code> and <code>operation</code>
-                                            (<code>find</code>, <code>findOne</code>, <code>aggregate</code>, <code>count</code>,
-                                            <code>distinct</code>, <code>insertOne</code>, <code>updateOne</code>, <code>deleteOne</code>).
-                                            Example:
-                                            <code>{"collection": "users", "operation": "find", "filter": {}, "limit": 50}</code>
-                                        </p>
-                                    </div>
-                                    <div class="fields" style="margin-bottom: 0.5rem;">
-                                        <div class="field">
-                                            <button class="ui primary button" id="btn-execute-sql">
-                                                <i class="play icon"></i> <span id="lbl-run-query">Run SQL</span>
-                                            </button>
-                                            <button class="ui teal button" id="btn-sql-save-as-view" title="Save this query as a custom view in local JSON">
-                                                <i class="bookmark icon"></i> Save as View
-                                            </button>
-                                        </div>
-                                        <div class="field">
-                                            <button class="ui basic button" id="btn-sql-preset-select">SELECT *</button>
-                                            <button class="ui basic button" id="btn-sql-preset-count">COUNT(*)</button>
-                                            <button class="ui basic button" id="btn-sql-clear">Clear</button>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- Terminal-style output: messages + result grid -->
-                                <div class="sql-terminal-output">
-                                    <!-- Result / error message -->
-                                    <div id="sql-message-area" style="margin-top: 1rem; display: none;"></div>
-
-                                    <!-- Query results table -->
-                                    <div class="data-table-container" id="sql-results-container" style="display: none;">
-                                        <table class="ui celled compact table data-table" id="grid-sql-results">
-                                            <thead id="grid-sql-head"></thead>
-                                            <tbody id="grid-sql-body"></tbody>
-                                        </table>
+                                    <div class="pager" id="pagination-controls">
+                                        <button type="button" class="icon-btn" id="btn-page-first" aria-label="First page" title="First page"><i class="angle double left icon"></i></button>
+                                        <button type="button" class="icon-btn" id="btn-page-prev" aria-label="Previous page" title="Previous page"><i class="angle left icon"></i></button>
+                                        <span class="pager-label">Page <strong id="lbl-page-current">1</strong> of <span id="lbl-page-total">1</span><span id="lbl-page-num" hidden>1</span></span>
+                                        <button type="button" class="icon-btn" id="btn-page-next" aria-label="Next page" title="Next page"><i class="angle right icon"></i></button>
+                                        <button type="button" class="icon-btn" id="btn-page-last" aria-label="Last page" title="Last page"><i class="angle double right icon"></i></button>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
+                        <!-- Tab 2: Structure (DDL) -->
+                        <div class="ui tab" data-tab="tab-schema">
+                            <div class="ws-toolbar ws-toolbar-end">
+                                <h2 class="sr-only" id="lbl-structure-title">Structure and columns</h2>
+                                <div id="table-schema-actions" class="ws-actions">
+                                    <button type="button" class="ui basic red button" id="btn-modal-drop-table">
+                                        <i class="trash icon"></i> <span id="lbl-drop-table">Drop table</span>
+                                    </button>
+                                    <button type="button" class="ui primary button" id="btn-modal-add-column">
+                                        <i class="plus icon"></i> <span id="lbl-add-column">Add column</span>
+                                    </button>
+                                </div>
+                                <div id="view-schema-actions" class="ws-actions" style="display: none;">
+                                    <button type="button" class="ui basic red button" id="btn-schema-delete-view">
+                                        <i class="trash icon"></i> Delete view
+                                    </button>
+                                    <button type="button" class="ui button" id="btn-schema-open-view-sql">
+                                        <i class="terminal icon"></i> Open in console
+                                    </button>
+                                    <button type="button" class="ui primary button" id="btn-schema-edit-view">
+                                        <i class="edit icon"></i> Edit view
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="data-card">
+                                <div class="data-table-container">
+                                    <table class="data-grid" id="table-schema-info">
+                                        <thead>
+                                            <tr>
+                                                <th scope="col">Column</th>
+                                                <th scope="col"><span id="lbl-schema-type-header">Type</span></th>
+                                                <th scope="col">Primary key</th>
+                                                <th scope="col">Not null</th>
+                                                <th scope="col">Default</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="schema-body"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <h2 class="ws-subheading" id="schema-sql-view-title">CREATE statement</h2>
+                            <pre class="code-block" id="schema-sql-view">-- CREATE TABLE ...</pre>
+                        </div>
+
+                        <!-- Tab 3: SQL / query console -->
+                        <div class="ui tab" data-tab="tab-sql">
+                            <h2 class="sr-only" id="lbl-query-console-title">SQL query console</h2>
+                            <div class="console-card">
+                                <div class="console-bar">
+                                    <span class="console-prompt"><span id="lbl-terminal-prompt">sqlite&gt;</span> <span id="sql-terminal-title">not connected</span></span>
+                                    <span class="console-sep" aria-hidden="true"></span>
+                                    <button type="button" class="console-preset" id="btn-sql-preset-select">SELECT *</button>
+                                    <button type="button" class="console-preset" id="btn-sql-preset-count">COUNT(*)</button>
+                                    <button type="button" class="console-preset" id="btn-sql-clear">Clear</button>
+                                    <span class="console-spacer"></span>
+                                    <span class="console-hint"><kbd id="lbl-run-shortcut">Ctrl Enter</kbd> to run</span>
+                                    <button type="button" class="ui button" id="btn-sql-save-as-view" title="Save this query as a custom view in local JSON">
+                                        <i class="bookmark outline icon"></i> Save as view
+                                    </button>
+                                    <button type="button" class="ui primary button" id="btn-execute-sql">
+                                        <i class="play icon"></i> <span id="lbl-run-query">Run</span>
+                                    </button>
+                                </div>
+                                <div class="console-editor">
+                                    <label for="sql-query-input" class="sr-only">Query</label>
+                                    <textarea class="sql-editor-textarea" id="sql-query-input" placeholder="SELECT * FROM my_table LIMIT 50;"></textarea>
+                                </div>
+                            </div>
+
+                            <details id="mongo-query-help" class="console-help" style="display: none;">
+                                <summary>MongoDB JSON commands</summary>
+                                <p>
+                                    Send a JSON object with <code>collection</code> and <code>operation</code>:
+                                    <code>find</code>, <code>findOne</code>, <code>aggregate</code>, <code>count</code>,
+                                    <code>distinct</code>, <code>insertOne</code>, <code>updateOne</code> or <code>deleteOne</code>.
+                                    Example: <code>{"collection": "users", "operation": "find", "filter": {}, "limit": 50}</code>
+                                </p>
+                            </details>
+
+                            <!-- Results: idle hint, status line and result grid -->
+                            <div class="console-idle" id="sql-idle">Run the query to see its results here.</div>
+                            <div class="result-card" id="sql-result-card" style="display: none;">
+                                <div class="result-status" id="sql-message-area" role="status"></div>
+                                <div class="data-table-container" id="sql-results-container" style="display: none;">
+                                    <table class="data-grid" id="grid-sql-results">
+                                        <thead id="grid-sql-head"></thead>
+                                        <tbody id="grid-sql-body"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
                     </div>
+                </main>
                 </div>
             </div>
-        </div>
 
     </div>
 
-    <!-- ================= MODALS ================= -->
+    <!-- ================= MODALS =================
+         Fomantic drives show/hide; every modal shares the same chrome
+         (header + close button, content, actions) styled in theme.css. -->
 
     <!-- Modal 1: Filesystem Browser -->
-    <div class="ui modal" id="modal-fs-browser">
-        <div class="header">
-            <i class="folder open icon"></i> Browse Local Filesystem
-        </div>
+    <div class="ui modal tb-modal" id="modal-fs-browser" aria-labelledby="fs-title">
+        <button type="button" class="close icon-btn modal-x" aria-label="Close"><i class="times icon"></i></button>
+        <div class="header" id="fs-title">Browse local files</div>
         <div class="content">
-            <div class="ui breadcrumb" id="fs-breadcrumb" style="margin-bottom: 1rem;"></div>
-            <div class="ui segment fs-browser-list">
-                <div class="ui relaxed divided list" id="fs-item-list"></div>
-            </div>
+            <nav class="fs-breadcrumb" id="fs-breadcrumb" aria-label="Folder path"></nav>
+            <div class="fs-browser-list" id="fs-item-list" role="list"></div>
+            <span class="field-hint" id="fs-hint">Only folders and SQLite files are useful here; pick a file to open it.</span>
         </div>
         <div class="actions">
-            <button class="ui cancel button">Close</button>
-            <button class="ui primary button" id="btn-fs-select-current" style="display: none;">
+            <span class="fs-current mono" id="fs-current-path"></span>
+            <button type="button" class="ui cancel button">Close</button>
+            <button type="button" class="ui primary button" id="btn-fs-select-current" style="display: none;">
                 Select this folder
             </button>
         </div>
     </div>
 
     <!-- Modal 2: Create New Table (DDL) -->
-    <div class="ui large modal" id="modal-create-table">
-        <div class="header">
-            <i class="table icon"></i> <span id="lbl-create-table-title">Create New Table</span>
-        </div>
+    <div class="ui large modal tb-modal" id="modal-create-table" aria-labelledby="lbl-create-table-title">
+        <button type="button" class="close icon-btn modal-x" aria-label="Close"><i class="times icon"></i></button>
+        <div class="header"><span id="lbl-create-table-title">Create table</span></div>
         <div class="content">
             <form class="ui form" id="form-modal-create-table">
                 <div class="field">
-                    <label id="lbl-create-table-name">Table Name:</label>
-                    <input type="text" id="create-tbl-name" placeholder="e.g. customers" required>
+                    <label for="create-tbl-name" id="lbl-create-table-name">Table name</label>
+                    <input type="text" id="create-tbl-name" class="mono-input" placeholder="e.g. customers" required>
                 </div>
 
-                <h4 class="ui dividing header" id="lbl-column-definition">Column Definition</h4>
-                <div id="mongo-create-note" class="ui info message" style="display: none;">
+                <div class="section-head" id="lbl-column-definition">
+                    <h2>Columns</h2>
+                    <button type="button" class="ui button" id="btn-add-column-row">
+                        <i class="plus icon"></i> Add column
+                    </button>
+                </div>
+                <div id="mongo-create-note" class="ui message" style="display: none;">
                     MongoDB collections are schemaless. Fields and types are inferred from the documents
-                    you insert; no column definitions are needed here.
+                    you insert, so no column definitions are needed here.
                 </div>
                 <div id="create-tbl-columns-section">
-                    <div id="create-tbl-columns-container">
-                        <!-- Dynamic column rows -->
+                    <div class="col-def-card">
+                        <div class="col-def-head" aria-hidden="true">
+                            <span>Name</span><span>Type</span><span>PK</span><span>Auto</span><span>Not null</span><span></span>
+                        </div>
+                        <div id="create-tbl-columns-container"></div>
                     </div>
-
-                    <button type="button" class="ui basic button small" id="btn-add-column-row" style="margin-top: 0.5rem;">
-                        <i class="plus icon"></i> Add another column
-                    </button>
+                    <span class="field-hint">Tick PK and Auto on an INTEGER column to get an auto-incrementing id.</span>
                 </div>
             </form>
         </div>
         <div class="actions">
-            <button class="ui cancel button">Cancel</button>
-            <button class="ui primary button" id="btn-confirm-create-table">
-                <span id="lbl-create-table-confirm">Create Table</span>
+            <button type="button" class="ui cancel button">Cancel</button>
+            <button type="button" class="ui primary button" id="btn-confirm-create-table">
+                <span id="lbl-create-table-confirm">Create table</span>
             </button>
         </div>
     </div>
 
     <!-- Modal 3: Add Column to Existing Table -->
-    <div class="ui modal" id="modal-add-column">
-        <div class="header">
-            <i class="columns icon"></i> <span id="lbl-add-column-title">Add Column to</span> <span id="modal-add-col-table"></span>
-        </div>
+    <div class="ui small modal tb-modal" id="modal-add-column" aria-labelledby="add-col-title">
+        <button type="button" class="close icon-btn modal-x" aria-label="Close"><i class="times icon"></i></button>
+        <div class="header" id="add-col-title"><span id="lbl-add-column-title">Add column to</span> <span class="mono" id="modal-add-col-table"></span></div>
         <div class="content">
-            <form class="ui form" id="form-modal-add-column">
+            <form class="ui form stack-form" id="form-modal-add-column">
                 <div class="field">
-                    <label id="lbl-add-column-name">Column Name:</label>
-                    <input type="text" id="add-col-name" placeholder="e.g. phone" required>
+                    <label for="add-col-name" id="lbl-add-column-name">Column name</label>
+                    <input type="text" id="add-col-name" class="mono-input" placeholder="e.g. phone" required>
                 </div>
                 <div class="field">
-                    <label id="lbl-add-column-type">Data Type:</label>
-                    <select class="ui dropdown" id="add-col-type">
+                    <label for="add-col-type" id="lbl-add-column-type">Data type</label>
+                    <select id="add-col-type">
                         <option value="TEXT">TEXT</option>
                         <option value="INTEGER">INTEGER</option>
                         <option value="REAL">REAL</option>
@@ -670,99 +605,105 @@
                 <div class="field">
                     <div class="ui checkbox">
                         <input type="checkbox" id="add-col-notnull">
-                        <label>NOT NULL (do not allow null values)</label>
+                        <label for="add-col-notnull">NOT NULL <span class="field-optional">— reject empty values</span></label>
                     </div>
                 </div>
                 <div class="field">
-                    <label>Default value (optional):</label>
-                    <input type="text" id="add-col-default" placeholder="e.g. 'Unknown' or 0">
+                    <label for="add-col-default">Default value <span class="field-optional">· optional</span></label>
+                    <input type="text" id="add-col-default" class="mono-input" placeholder="e.g. 'Unknown' or 0">
+                    <span class="field-hint">SQLite needs a default to add a NOT NULL column to a table that has rows.</span>
                 </div>
             </form>
         </div>
         <div class="actions">
-            <button class="ui cancel button">Cancel</button>
-            <button class="ui primary button" id="btn-confirm-add-column">
-                <span id="lbl-add-column-confirm">Add Column</span>
+            <button type="button" class="ui cancel button">Cancel</button>
+            <button type="button" class="ui primary button" id="btn-confirm-add-column">
+                <span id="lbl-add-column-confirm">Add column</span>
             </button>
         </div>
     </div>
 
     <!-- Modal 4: Insert / Edit Record -->
-    <div class="ui modal" id="modal-record-editor">
-        <div class="header" id="modal-record-title">
-            <i class="edit icon"></i> Record
-        </div>
+    <div class="ui modal tb-modal" id="modal-record-editor" aria-labelledby="modal-record-title">
+        <button type="button" class="close icon-btn modal-x" aria-label="Close"><i class="times icon"></i></button>
+        <div class="header" id="modal-record-title">Record</div>
         <div class="content">
-            <form class="ui form" id="form-record-fields">
+            <form class="ui form stack-form" id="form-record-fields">
                 <div id="record-fields-container"></div>
             </form>
+            <span class="field-hint">Leave a field empty to store NULL.</span>
         </div>
         <div class="actions">
-            <button class="ui cancel button">Cancel</button>
-            <button class="ui positive button" id="btn-confirm-save-record">Save</button>
+            <button type="button" class="ui cancel button">Cancel</button>
+            <button type="button" class="ui primary button" id="btn-confirm-save-record">Save</button>
         </div>
     </div>
 
     <!-- Modal 5: Deletion Confirmation -->
-    <div class="ui mini modal" id="modal-confirm-delete">
-        <div class="header" id="confirm-delete-title">Confirm Deletion</div>
+    <div class="ui mini modal tb-modal" id="modal-confirm-delete" aria-labelledby="confirm-delete-title">
+        <button type="button" class="close icon-btn modal-x" aria-label="Close"><i class="times icon"></i></button>
+        <div class="header confirm-header">
+            <span class="danger-badge" aria-hidden="true"><i class="exclamation triangle icon"></i></span>
+            <span id="confirm-delete-title">Confirm deletion</span>
+        </div>
         <div class="content">
             <p id="confirm-delete-message">Are you sure you want to delete this item? This action cannot be undone.</p>
         </div>
         <div class="actions">
-            <button class="ui cancel button">Cancel</button>
-            <button class="ui negative button" id="btn-confirm-delete-execute">Delete</button>
+            <button type="button" class="ui cancel button">Cancel</button>
+            <button type="button" class="ui negative button" id="btn-confirm-delete-execute">Delete</button>
         </div>
     </div>
 
     <!-- Modal 6: Rename Table -->
-    <div class="ui mini modal" id="modal-rename-table">
-        <div class="header">
-            <i class="edit icon"></i> Rename Table
-        </div>
+    <div class="ui mini modal tb-modal" id="modal-rename-table" aria-labelledby="rename-title">
+        <button type="button" class="close icon-btn modal-x" aria-label="Close"><i class="times icon"></i></button>
+        <div class="header" id="rename-title">Rename</div>
         <div class="content">
             <form class="ui form" id="form-rename-table">
                 <div class="field">
-                    <label>New name for <strong id="rename-tbl-original"></strong>:</label>
-                    <input type="text" id="rename-tbl-name" placeholder="new_table_name" required>
+                    <label for="rename-tbl-name">New name for <span class="mono" id="rename-tbl-original"></span></label>
+                    <input type="text" id="rename-tbl-name" class="mono-input" placeholder="new_table_name" required>
                 </div>
             </form>
         </div>
         <div class="actions">
-            <button class="ui cancel button">Cancel</button>
-            <button class="ui primary button" id="btn-confirm-rename-table">Rename</button>
+            <button type="button" class="ui cancel button">Cancel</button>
+            <button type="button" class="ui primary button" id="btn-confirm-rename-table">Rename</button>
         </div>
     </div>
 
     <!-- Modal 7: Create / Edit Custom View -->
-    <div class="ui modal" id="modal-custom-view">
-        <div class="header" id="modal-custom-view-title">
-            <i class="bookmark icon teal"></i> Custom View
-        </div>
+    <div class="ui modal tb-modal" id="modal-custom-view" aria-labelledby="modal-custom-view-title">
+        <button type="button" class="close icon-btn modal-x" aria-label="Close"><i class="times icon"></i></button>
+        <div class="header" id="modal-custom-view-title">New custom view</div>
         <div class="content">
-            <form class="ui form" id="form-custom-view">
+            <form class="ui form stack-form" id="form-custom-view">
                 <input type="hidden" id="input-view-id">
-                <div class="field">
-                    <label>View Name:</label>
-                    <input type="text" id="input-view-name" placeholder="e.g. Active Customers" required>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="input-view-name">Name</label>
+                        <input type="text" id="input-view-name" placeholder="e.g. Active customers" required>
+                    </div>
+                    <div class="field">
+                        <label for="input-view-description">Description <span class="field-optional">· optional</span></label>
+                        <input type="text" id="input-view-description" placeholder="e.g. Customers with completed orders">
+                    </div>
                 </div>
                 <div class="field">
-                    <label>Description (optional):</label>
-                    <input type="text" id="input-view-description" placeholder="e.g. Customers with completed orders">
+                    <label for="input-view-sql"><span id="lbl-view-query">SQL query</span> <span class="field-optional">· read-only, one statement</span></label>
+                    <textarea id="input-view-sql" class="code-input" rows="7" placeholder="SELECT id, name FROM my_table WHERE ...;" required></textarea>
+                    <span class="field-hint">Views are saved locally in views.json and never change the database.</span>
                 </div>
-                <div class="field">
-                    <label id="lbl-view-query">SQL Query:</label>
-                    <textarea id="input-view-sql" rows="6" style="font-family: Menlo, Monaco, Consolas, monospace; font-size: 0.9em;" placeholder="SELECT id, name FROM my_table WHERE ...;" required></textarea>
-                </div>
-                <div id="view-test-result" style="display: none; margin-top: 0.5rem;"></div>
+                <div id="view-test-result" style="display: none;"></div>
             </form>
         </div>
         <div class="actions">
-            <button type="button" class="ui basic button" id="btn-test-view-sql">
-                <i class="play icon"></i> Test Query
+            <button type="button" class="ui button actions-left" id="btn-test-view-sql">
+                <i class="play icon"></i> Test query
             </button>
-            <button class="ui cancel button">Cancel</button>
-            <button class="ui teal button" id="btn-confirm-save-view">Save View</button>
+            <button type="button" class="ui cancel button">Cancel</button>
+            <button type="button" class="ui primary button" id="btn-confirm-save-view">Save view</button>
         </div>
     </div>
 
